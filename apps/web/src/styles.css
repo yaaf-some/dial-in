@@ -2,6 +2,7 @@
 @import "./fonts.css";
 @import "./styles/bench.css";
 @import "./styles/spreads.css";
+@import "./styles/shot.css";
 @import "./styles/xray.css";
 
 @theme {

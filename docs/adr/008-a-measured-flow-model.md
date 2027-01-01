@@ -8,7 +8,7 @@ Dial-In's numbers came from hand-picked windows and invented sample shots. Nothi
 
 ## Decision
 
-`packages/model` is a small TypeScript model of water through an espresso puck, written from [Waszkiewicz et al., 2025](https://arxiv.org/abs/2512.21528) (CC BY 4.0), with the authors' fitted numbers and their source beside each one. Their measured shots are in [packages/model/measured](../../packages/model/measured/README.md) under GPL-3.0, in their own folder. Tests read them. The app does not import them into its code.
+`packages/model` is a small TypeScript model of water through an espresso puck, written from [Waszkiewicz et al., 2025](https://arxiv.org/abs/2512.21528) (CC BY 4.0), with the authors' fitted numbers and their source beside each one. Their measured shots are in [packages/model/measured](../../packages/model/measured/README.md) under GPL-3.0, in their own folder. Tests read them, and the page fetches `brews.csv` as a file of its own, with the licence beside it, to draw each shot next to the model. The measurements are not compiled into the code.
 
 ## What it scores
 

@@ -13,7 +13,10 @@
     "noUnusedLocals": true,
     "noUnusedParameters": true,
     "skipLibCheck": true,
-    "paths": { "@dial-in/shared": ["./packages/shared/src/index.ts"] },
+    "paths": {
+      "@dial-in/model": ["./packages/model/src/index.ts"],
+      "@dial-in/shared": ["./packages/shared/src/index.ts"]
+    },
     "types": ["vite/client", "node", "@cloudflare/vitest-plugin/types"]
   },
   "include": ["apps", "packages", "tests", "*.config.ts", ".cloudflare/types"]

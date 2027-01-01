@@ -3,6 +3,7 @@ import { Bench } from "./bench/bench.tsx";
 import { config } from "./lib/resources.ts";
 import { Ledger } from "./log/ledger.tsx";
 import { Recipes } from "./log/recipes.tsx";
+import { MeasuredShot } from "./shot/measured-shot.tsx";
 import { useStore } from "./ui/use-store.ts";
 import { Hud } from "./xray/hud.tsx";
 import { XRayContext } from "./xray/wire.tsx";
@@ -90,6 +91,7 @@ export function App() {
           <main className="sheet">
             <Masthead xray={xray} onToggle={() => show(!xray)} />
             <Bench />
+            <MeasuredShot />
             <Recipes />
             <Ledger />
             <Footer />
