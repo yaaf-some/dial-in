@@ -10,7 +10,7 @@ import {
 import { type Context, Hono } from "hono";
 import { getCookie } from "hono/cookie";
 import { cachedJson, purge } from "./cache.ts";
-import { insertShot, listRecipes, listShots, ping } from "./db.ts";
+import { insertShot, listRecipes, listShots, ping, shotsVersion } from "./db.ts";
 import { bannerNotice, canaryDefaultPct, writesEnabled } from "./flags.ts";
 import { ApiError, limit, readJson, requireSameOriginJson } from "./guards.ts";
 import { Telemetry } from "./telemetry.ts";
@@ -88,17 +88,22 @@ async function wantsBypass(c: Context<AppEnv>) {
 app.get("/api/recipes", async (c) => {
   const tel = c.get("tel");
   const bypass = await wantsBypass(c);
-  return cachedJson(c.req.raw, "/api/recipes", bypass, tel, async () => ({
-    recipes: await listRecipes(c.env.DIALIN_DB, tel),
+  return cachedJson(c.req.raw, c.executionCtx, "/api/recipes", bypass, tel, async () => ({
+    body: { recipes: await listRecipes(c.env.DIALIN_DB, tel) },
   }));
 });
 
 app.get("/api/shots", async (c) => {
   const tel = c.get("tel");
   const bypass = await wantsBypass(c);
-  return cachedJson(c.req.raw, "/api/shots", bypass, tel, async () => ({
-    shots: await listShots(c.env.DIALIN_DB, tel),
-  }));
+  const db = c.env.DIALIN_DB;
+  return cachedJson(c.req.raw, c.executionCtx, "/api/shots", bypass, tel, async () => {
+    const { shots, version } = await listShots(db, tel);
+    return {
+      body: { shots },
+      isOutdated: async () => (await shotsVersion(db, tel)) !== version,
+    };
+  });
 });
 
 app.get("/api/config", async (c) => {

@@ -19,16 +19,17 @@ Lists go through the Cache API, in front of D1: 300 s for shots, 3,600 s for rec
 ## Consequences
 
 - **A purge reaches one location.** [`cache.delete` is local](https://developers.cloudflare.com/workers/runtime-apis/cache/), so others can show the old log for up to 300 s.
-- **A read can race a write.** If it queries D1 before the insert and stores its answer after the purge, the old list returns until its 300 s run out.
+- **A miss costs two queries.** A read can query D1 before a shot is saved and store its list after the purge, which would bring the old list back for 300 s. So after storing, the reader asks D1 whether the list changed, and deletes its copy if it did. A moment between storing and deleting remains.
 - The cron purges nothing, so a pruned shot can also linger for 300 s.
 - Simultaneous misses each query D1.
 
 This is acceptable because the log is a public notebook: a late line misleads nobody, and nothing is computed from it.
 
-If it were not acceptable, reads would go to D1 directly. If that became too slow, each write would raise a version number in D1 and the cache key would contain it. An old list could then never answer for a new version, at the price of one small query per read.
+If it were not acceptable, reads would go to D1 directly. If that became too slow, the cache key would contain the version number that the check already reads, at the price of one small query per read.
 
 ## Evidence
 
 - [`cache.test.ts`](../../apps/worker/src/cache.test.ts): MISS, HIT, PURGED, MISS with the new shot, HIT.
 - [`xray.spec.ts`](../../tests/e2e/xray.spec.ts): the same sequence in a browser.
-- Not tested: the race, which follows from reading [`cache.ts`](../../apps/worker/src/cache.ts), and staleness between locations, which a single local Worker cannot show.
+- [`race.test.ts`](../../apps/worker/src/race.test.ts): forces the slow read, then runs 40 rounds of readers and a writer at once, with D1 answers delayed by up to 7 ms. Without the check 13 rounds left an old list in the cache. With it, none did. How often production would hit this is unknown.
+- Not tested: staleness between locations, which a single local Worker cannot show.
