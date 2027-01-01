@@ -6,6 +6,7 @@ import type {
   Range,
   Ring,
   Roast,
+  Taste,
 } from "./schemas.ts";
 
 type Targets = Evaluation["targets"];
@@ -13,6 +14,19 @@ type Advice = Evaluation["advice"];
 type Diagnostic = Evaluation["diagnostics"][number];
 type Dial = keyof Targets;
 type Shift = Pick<Targets, "ratio" | "tempC">;
+/** A taste that asks for a change. */
+type Complaint = Exclude<Taste, "balanced">;
+type Misses = Record<Dial, number>;
+
+// Which way each complaint moves the dials: 1 raises the number, -1 lowers it. Sour wants
+// more extraction, bitter and astringent want less, and hollow wants a stronger cup. Dose
+// is left out, because it is set by the basket or the recipe and not by taste.
+const TASTE_MOVES: Record<Complaint, Record<Exclude<Dial, "doseG">, 1 | -1>> = {
+  sour: { ratio: 1, timeS: 1, tempC: 1 },
+  bitter: { ratio: -1, timeS: -1, tempC: -1 },
+  astringent: { ratio: -1, timeS: -1, tempC: -1 },
+  hollow: { ratio: -1, timeS: 1, tempC: 1 },
+};
 
 export const ENGINE_FOR_RING: Record<Ring, EngineVersion> = {
   stable: "v1-stable",
@@ -82,12 +96,25 @@ function compassFor(input: BrewInput, targets: Targets): Evaluation["compass"] {
   };
 }
 
+/**
+ * The misses whose correction moves the cup the way the taste asks. Taste sets the
+ * direction and the numbers set the size, so the others are set to 0. Correcting a number
+ * that is below its window raises it, which is why the signs are opposite.
+ */
+function helpful(misses: Misses, taste: Complaint): Misses {
+  const moves = TASTE_MOVES[taste];
+  const keep = (dial: keyof typeof moves) =>
+    Math.sign(misses[dial]) === -moves[dial] ? misses[dial] : 0;
+  return {
+    doseG: misses.doseG,
+    ratio: keep("ratio"),
+    timeS: keep("timeS"),
+    tempC: keep("tempC"),
+  };
+}
+
 /** Advice for a brew with at least one number outside its window. */
-function correct(
-  input: BrewInput,
-  targets: Targets,
-  misses: Record<Dial, number>,
-): Advice | null {
+function correct(input: BrewInput, targets: Targets, misses: Misses): Advice | null {
   const { method, doseG, yieldG, timeS, tempC } = input;
   const espresso = isEspresso(method);
   const cost = (dial: Dial) => Math.abs(misses[dial]) * PENALTY[dial];
@@ -151,8 +178,12 @@ function correct(
   }
 }
 
-/** Advice for a brew that measures well, steered by how it tasted. */
-function refine(input: BrewInput, targets: Targets): Advice {
+/**
+ * One step from where the brew is, steered by how it tasted. It moves a dial only inside
+ * its window and never backwards, so it is safe for a brew that has a number outside one.
+ * "why" says what the numbers look like, to explain the step.
+ */
+function refine(input: BrewInput, targets: Targets, why?: string): Advice {
   const { method, doseG, yieldG, timeS, tempC, perceivedTaste: taste } = input;
   if (!taste || taste === "balanced") {
     return {
@@ -187,19 +218,22 @@ function refine(input: BrewInput, targets: Targets): Advice {
   // Move one dial towards the edge of its window, taking the next one when it is there.
   const push = taste === "sour";
   const step = (value: number, [lo, hi]: Range, size: number) =>
-    push ? Math.min(hi, value + size) : Math.max(lo, value - size);
+    push
+      ? Math.max(value, Math.min(hi, value + size))
+      : Math.min(value, Math.max(lo, value - size));
+  const because = why ?? `the numbers are in range but the cup is ${taste}`;
   const grind = push ? "finer" : "coarser";
   const aimTime = step(timeS, targets.timeS, isEspresso(method) ? 3 : 15);
   if (Math.abs(aimTime - timeS) >= 2) {
     return isEspresso(method)
       ? {
           lever: "grind",
-          summary: `Grind a touch ${grind} and aim for ${aimTime} s; the numbers are in range but the cup is ${taste}.`,
+          summary: `Grind a touch ${grind} and aim for ${aimTime} s; ${because}.`,
           aim: { field: "timeS", value: aimTime },
         }
       : {
           lever: "time",
-          summary: `Steep for ${aimTime} s instead of ${timeS} s; the numbers are in range but the cup is ${taste}.`,
+          summary: `Steep for ${aimTime} s instead of ${timeS} s; ${because}.`,
           aim: { field: "timeS", value: aimTime },
         };
   }
@@ -207,15 +241,84 @@ function refine(input: BrewInput, targets: Targets): Advice {
   if (aimTemp !== tempC) {
     return {
       lever: "temperature",
-      summary: `${push ? "Raise" : "Lower"} the water to ${aimTemp} °C; the time is at its limit and the cup is still ${taste}.`,
+      summary: `${push ? "Raise" : "Lower"} the water to ${aimTemp} °C; ${why ?? `the time is at its limit and the cup is still ${taste}`}.`,
       aim: { field: "tempC", value: aimTemp },
     };
   }
   return {
     lever: "grind",
-    summary: `Grind one small step ${grind} and hold ${yieldG} g; time and temperature are at their limits and the cup is still ${taste}.`,
+    summary: `Grind one small step ${grind} and hold ${yieldG} g; ${why ?? `time and temperature are at their limits and the cup is still ${taste}`}.`,
     aim: null,
   };
+}
+
+const side = (miss: number, over: string, under: string) => (miss > 0 ? over : under);
+
+/** Says which numbers disagree with the taste, for a brew where none of them explain it. */
+function conflict(
+  input: BrewInput,
+  targets: Targets,
+  misses: Misses,
+  taste: Complaint,
+): Advice {
+  const moves = TASTE_MOVES[taste];
+  const espresso = isEspresso(input.method);
+  const opposes = (dial: keyof typeof moves) => Math.sign(misses[dial]) === moves[dial];
+
+  // A shot that already ran long enough, or short enough, for this taste to be unlikely
+  // can mean the water did not pass evenly through the puck. Another grind change would
+  // hide that, so the next shot keeps the grind.
+  if (espresso && opposes("timeS")) {
+    const speed = misses.timeS > 0 ? "slow" : "fast";
+    return {
+      lever: "prep",
+      summary: `${taste[0]?.toUpperCase()}${taste.slice(1)} but ${speed}, which do not usually go together, so water may have run unevenly. Keep the grind, break up clumps, tamp level and pull it again.`,
+      aim: null,
+    };
+  }
+  const odd = [
+    opposes("ratio") &&
+      `the ${espresso ? "yield" : "water"} is ${side(misses.ratio, "long", "short")}`,
+    opposes("timeS") && `the steep is ${side(misses.timeS, "long", "short")}`,
+    opposes("tempC") && `the water is ${side(misses.tempC, "hot", "cool")}`,
+  ].filter(Boolean);
+  return refine(
+    input,
+    targets,
+    `the cup is ${taste} even though ${odd.join(" and ")}, so change this first and taste again`,
+  );
+}
+
+/**
+ * One change for the next brew. With a complaint about the taste, only a change that
+ * moves the cup the right way is offered. Without one, the numbers decide alone.
+ */
+function advise(input: BrewInput, targets: Targets, misses: Misses): Advice {
+  const { perceivedTaste: taste } = input;
+  const off = Object.values(misses).some((value) => value !== 0);
+  if (!off) return refine(input, targets);
+  if (taste === "balanced") {
+    return {
+      lever: "none",
+      summary:
+        "You called it balanced, so change nothing. Some numbers are outside the usual window, which matters only if the cup changes.",
+      aim: null,
+    };
+  }
+  if (!taste) return correct(input, targets, misses) ?? refine(input, targets);
+  const advice = correct(input, targets, helpful(misses, taste));
+  if (!advice) return conflict(input, targets, misses, taste);
+  if (advice.lever !== "dose") return advice;
+  return { ...advice, summary: `${advice.summary} Then judge the ${taste} taste again.` };
+}
+
+/** Whether a flow diagnosis may replace the advice without working against the taste. */
+function flowFits(code: Diagnostic["code"], advice: Advice, taste?: Taste) {
+  if (!taste) return true;
+  if (taste === "balanced" || advice.lever !== "grind") return false;
+  // A gushing shot is told to grind finer and a choked one to grind coarser.
+  const moreExtraction = code === "channeling";
+  return moreExtraction === (TASTE_MOVES[taste].timeS === 1);
 }
 
 function diagnoseFlow(
@@ -234,7 +337,7 @@ function diagnoseFlow(
     return {
       diagnostic: {
         code: "channeling",
-        summary: `Flow was ${shown} against at most ${fastest.toFixed(2)} g/s on target, so water probably found a channel through the puck.`,
+        summary: `Flow was ${shown} against at most ${fastest.toFixed(2)} g/s on target, so water may have found a channel through the puck.`,
       },
       advice:
         flow > fastest * NO_RESISTANCE_MARGIN
@@ -290,7 +393,7 @@ function evaluateAgainst(
     flowRateGs: round(input.yieldG / input.timeS, 2),
     targets,
     compass: compassFor(input, targets),
-    advice: correct(input, targets, misses) ?? refine(input, targets),
+    advice: advise(input, targets, misses),
     diagnostics: [],
     delta: null,
   };
@@ -308,7 +411,11 @@ export function evaluateBrew(input: BrewInput, version: EngineVersion): Evaluati
   const flow = diagnoseFlow(input, targets);
   // Too much or too little coffee explains a bad flow better than the grind does.
   const doseIsOff = miss(input.doseG, targets.doseG) !== 0;
-  const advice = flow && !doseIsOff ? flow.advice : v2.advice;
+  const useFlow =
+    flow &&
+    !doseIsOff &&
+    flowFits(flow.diagnostic.code, flow.advice, input.perceivedTaste);
+  const advice = useFlow ? flow.advice : v2.advice;
   const diagnostics = flow ? [flow.diagnostic] : [];
 
   const rows = [
