@@ -114,11 +114,7 @@ function helpful(misses: Misses, taste: Complaint): Misses {
 }
 
 /** Advice for a brew with at least one number outside its window. */
-function correct(
-  input: BrewInput,
-  targets: Targets,
-  misses: Misses,
-): Advice | null {
+function correct(input: BrewInput, targets: Targets, misses: Misses): Advice | null {
   const { method, doseG, yieldG, timeS, tempC } = input;
   const espresso = isEspresso(method);
   const cost = (dial: Dial) => Math.abs(misses[dial]) * PENALTY[dial];

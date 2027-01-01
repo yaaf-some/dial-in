@@ -192,7 +192,10 @@ describe("taste", () => {
 
   it("never moves extraction against the taste, and never answers sour like bitter", () => {
     // 1 means the advice extracts more, -1 less, 0 neither. Dose follows the basket.
-    const direction = (brew: BrewInput, { lever, summary, aim }: Evaluation["advice"]) => {
+    const direction = (
+      brew: BrewInput,
+      { lever, summary, aim }: Evaluation["advice"],
+    ) => {
       if (lever === "grind") {
         return summary.includes("finer") ? 1 : summary.includes("coarser") ? -1 : 0;
       }
