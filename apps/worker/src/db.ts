@@ -81,13 +81,36 @@ export async function listRecipes(db: D1Database, tel: Telemetry): Promise<Recip
   return (await run<RecipeRow>(tel, "SELECT curated_recipes", statement)).map(toRecipe);
 }
 
-export async function listShots(db: D1Database, tel: Telemetry): Promise<Shot[]> {
+// Every insert raises it. created_at would not do: two shots can share a millisecond.
+const VERSION = "SELECT MAX(rowid) FROM shots";
+
+/** The list and its version come from one statement, so they always belong together. */
+export async function listShots(
+  db: D1Database,
+  tel: Telemetry,
+): Promise<{ shots: Shot[]; version: number | null }> {
   const statement = db
     .prepare(
-      `SELECT ${SHOT_COLUMNS} FROM shots ORDER BY created_at DESC, id DESC LIMIT ?1`,
+      `SELECT ${SHOT_COLUMNS}, (${VERSION}) AS version
+       FROM shots ORDER BY created_at DESC, id DESC LIMIT ?1`,
     )
     .bind(SHOTS_LIMIT);
-  return (await run<ShotRow>(tel, "SELECT recent_shots", statement)).map(toShot);
+  const rows = await run<ShotRow & { version: number }>(
+    tel,
+    "SELECT recent_shots",
+    statement,
+  );
+  return { shots: rows.map(toShot), version: rows[0]?.version ?? null };
+}
+
+export async function shotsVersion(db: D1Database, tel: Telemetry) {
+  const name = "SELECT recent_shots + shots_version";
+  const [row] = await run<{ version: number | null }>(
+    tel,
+    name,
+    db.prepare(`SELECT (${VERSION}) AS version`),
+  );
+  return row?.version ?? null;
 }
 
 /** Returns null when the recipe does not exist. One statement, so nothing can race it. */

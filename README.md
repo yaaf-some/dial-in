@@ -34,6 +34,7 @@ The recording runs on a local Worker, so the commit reads `local`, the times are
 | Claim                                                                        | Evidence                                                                                                           | Rerun                          |
 | ---------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ | ------------------------------ |
 | A logged shot goes `PURGED`, `MISS`, `HIT`                                   | [cache.test.ts](apps/worker/src/cache.test.ts), and in a browser [xray.spec.ts](tests/e2e/xray.spec.ts)            | `npm test`, `npm run test:e2e` |
+| A slow read cannot bring an old log back into the cache                      | [race.test.ts](apps/worker/src/race.test.ts)                                                                       | `npm test`                     |
 | The panel repeats the headers and the browser's own timing                   | [xray.spec.ts](tests/e2e/xray.spec.ts)                                                                             | `npm run test:e2e`             |
 | The two rings run different engines                                          | [visitor.test.ts](apps/worker/src/visitor.test.ts), [brew-engine.test.ts](packages/shared/src/brew-engine.test.ts) | `npm test`                     |
 | Following the advice reaches a score of 100 from all 12,096 simulated starts | [advice-convergence.test.ts](packages/shared/src/advice-convergence.test.ts)                                       | `npm test`                     |
@@ -89,3 +90,4 @@ just check    # lint, types and tests
 3. [The browser shows telemetry from response headers](docs/adr/003-server-timing-browser-observability.md)
 4. [Abuse and cost limits without accounts](docs/adr/004-zero-auth-abuse-and-cost-guardrails.md)
 5. [Cache API for lists, KV for flags](docs/adr/005-cache-api-vs-kv-consistency.md)
+6. [No Go in this repository](docs/adr/006-no-go-in-this-repository.md)
