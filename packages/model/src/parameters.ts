@@ -10,8 +10,7 @@ export interface Parameter {
 /** Where every number below comes from. */
 export const SOURCE = {
   paper: "https://arxiv.org/abs/2512.21528",
-  code:
-    "https://github.com/RadostW/espresso/tree/b71ac9a321477252dbee3f09feae825d8abc77d2/fit_parameters",
+  code: "https://github.com/RadostW/espresso/tree/b71ac9a321477252dbee3f09feae825d8abc77d2/fit_parameters",
   authors: "Waszkiewicz et al., 2025",
 } as const;
 

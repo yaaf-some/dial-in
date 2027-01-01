@@ -36,7 +36,10 @@ const heldOut = (predict: (others: Point[], pressureBar: number) => number) =>
   rmse(
     steady.map(
       (point, i) =>
-        predict(steady.filter((_, j) => j !== i), point.pressureBar) - point.flowGs,
+        predict(
+          steady.filter((_, j) => j !== i),
+          point.pressureBar,
+        ) - point.flowGs,
     ),
   );
 
@@ -63,8 +66,6 @@ describe("against measured shots", () => {
   it("follows every run through time", () => {
     const errors = rows.map((row) => flowAt(row.timeS, row.pressureBar) - row.flowGs);
     expect(rmse(errors)).toBeLessThan(0.33);
-    expect(rmse(errors.filter((_, i) => (rows[i]?.timeS ?? 0) >= 40))).toBeLessThan(
-      0.28,
-    );
+    expect(rmse(errors.filter((_, i) => (rows[i]?.timeS ?? 0) >= 40))).toBeLessThan(0.28);
   });
 });
