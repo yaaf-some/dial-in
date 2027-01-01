@@ -21,7 +21,12 @@ async function run(t, broken = {}, options = {}) {
         body: "<!doctype html><title>x</title>",
       },
       "GET /api/health": { body: { ok: true } },
+      "GET /api/recipes": { body: { recipes: [] } },
       "GET /api/shots": { body: { shots: [] }, cache: reads > 1 ? "HIT" : "MISS" },
+      "POST /api/shots": {
+        status: 400,
+        body: { error: { code: "unknown_recipe" } },
+      },
       "POST /api/evaluate": {
         body: { evaluation: { engineVersion: canary ? "v2-canary" : "v1-stable" } },
       },
@@ -29,6 +34,7 @@ async function run(t, broken = {}, options = {}) {
     const reply = { ...replies[key], ...broken[key] };
     const headers = {
       "Content-Type": reply.type ?? "application/json",
+      "X-Frame-Options": reply.frame ?? "DENY",
       "X-Dialin-Commit": reply.commit ?? SHA,
       "X-Dialin-Cache": reply.cache ?? "BYPASS",
     };
@@ -56,11 +62,18 @@ async function run(t, broken = {}, options = {}) {
 test("a healthy site passes every check and nothing is written", async (t) => {
   const { passed, lines, requests } = await run(t);
   assert.equal(passed, true, lines.join("\n"));
-  assert.equal(lines.length, 5);
+  assert.equal(lines.length, 8);
   assert.match(lines.join("\n"), /MISS > HIT/);
   assert.match(lines.join("\n"), /stable=v1-stable, canary=v2-canary/);
   const posts = new Set(requests.filter((r) => !r.startsWith("GET")));
-  assert.deepEqual([...posts], ["POST /api/evaluate"]);
+  assert.deepEqual([...posts].sort(), ["POST /api/evaluate", "POST /api/shots"]);
+});
+
+test("paused writes do not fail a deploy, and the log says what was not reached", async (t) => {
+  const paused = { status: 503, body: { error: { code: "writes_disabled" } } };
+  const { passed, lines } = await run(t, { "POST /api/shots": paused });
+  assert.equal(passed, true, lines.join("\n"));
+  assert.match(lines.join("\n"), /database was not reached/);
 });
 
 const failures = {
@@ -71,15 +84,27 @@ const failures = {
   ],
   "a page that is not 200": [{ "GET /": { status: 500 } }, /GET \/ .*HTTP 500/],
   "a page that is not HTML": [{ "GET /": { type: "text/plain" } }, /text\/plain/],
+  "a page that can be framed": [
+    { "GET /": { frame: "ALLOWALL" } },
+    /X-Frame-Options: ALLOWALL/,
+  ],
+  "a write path that breaks": [
+    { "POST /api/shots": { status: 500, body: { error: { code: "internal" } } } },
+    /HTTP 500/,
+  ],
+  "a write that is accepted": [
+    { "POST /api/shots": { status: 201, body: { shot: {} } } },
+    /HTTP 201/,
+  ],
   "no Server-Timing": [{ "GET /api/health": { timing: null } }, /no Server-Timing/],
   "a broken Server-Timing": [
     { "GET /api/health": { timing: "edge;dur=fast" } },
     /cannot parse "edge;dur=fast"/,
   ],
   "a cache that never hits": [{ "GET /api/shots": { cache: "MISS" } }, /MISS > MISS/],
-  "a failing cached read": [
-    { "GET /api/shots": { status: 500, cache: "HIT" } },
-    /HTTP 500 > HTTP 500/,
+  "a failing read": [
+    { "GET /api/recipes": { status: 500 } },
+    /\/api\/recipes read 1: HTTP 500/,
   ],
   "rings that run one engine": [
     { "POST /api/evaluate": { body: { evaluation: { engineVersion: "v1-stable" } } } },
@@ -99,6 +124,28 @@ for (const [name, [broken, observed]] of Object.entries(failures)) {
   });
 }
 
+test("a failing leaderboard fails the cache check and the read check", async (t) => {
+  const broken = { "GET /api/shots": { status: 500, cache: "HIT" } };
+  const { passed, failed, lines } = await run(t, broken);
+  assert.equal(passed, false);
+  assert.equal(failed.length, 2, lines.join("\n"));
+  assert.match(failed[0], /HTTP 500 > HTTP 500/);
+  assert.match(failed[1], /\/api\/shots read 1: HTTP 500/);
+});
+
+test("reads that fail every other time do not pass", async (t) => {
+  let asked = 0;
+  const flaky = {
+    get status() {
+      return ++asked % 2 ? 200 : 500;
+    },
+  };
+  const options = { cache: false, deadlineMs: 200 };
+  const { passed, failed } = await run(t, { "GET /api/recipes": flaky }, options);
+  assert.equal(passed, false);
+  assert.match(failed[0], /read \d: HTTP 500/);
+});
+
 test("a slow rollout is retried until the deadline", async (t) => {
   let asked = 0;
   const health = {
@@ -116,7 +163,7 @@ test("--no-cache leaves only the cache check out", async (t) => {
   const broken = { "GET /api/shots": { cache: "MISS" } };
   const { passed, lines } = await run(t, broken, { cache: false });
   assert.equal(passed, true);
-  assert.equal(lines.length, 4);
+  assert.equal(lines.length, 7);
 });
 
 test("Server-Timing: commas inside quotes do not split an entry", () => {
