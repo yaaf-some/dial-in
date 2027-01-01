@@ -38,9 +38,18 @@ const series = (
 function scales(runs: readonly Run[]) {
   const all = runs.flatMap((run) => run.points);
   return {
-    pressure: top(all.map((p) => p.pressureBar), 2),
-    flow: top(all.map((p) => p.flowGs), 0.5),
-    mass: top(all.map((p) => p.massG), 20),
+    pressure: top(
+      all.map((p) => p.pressureBar),
+      2,
+    ),
+    flow: top(
+      all.map((p) => p.flowGs),
+      0.5,
+    ),
+    mass: top(
+      all.map((p) => p.massG),
+      20,
+    ),
   };
 }
 
