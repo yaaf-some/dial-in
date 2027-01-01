@@ -19,7 +19,8 @@ export default defineConfig(({ mode, isPreview }) => {
       // The newest date the installed local runtime accepts.
       compatibilityDate: "2026-12-31",
       domains: isPreview ? [] : ["dialin.yaafsome.fyi"],
-      workersDev: false,
+      // For the pipeline, which the public hostname's bot protection turns away.
+      workersDev: true,
       previewUrls: true,
       assets: {
         notFoundHandling: "single-page-application",

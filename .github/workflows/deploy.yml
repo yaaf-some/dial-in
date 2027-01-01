@@ -102,8 +102,12 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
 
-      # The first deploy also waits for the new hostname's DNS record and certificate.
-      - run: node ci/smoke.mjs "$SITE_URL" "$EXPECTED_SHA" | tee -a "$GITHUB_STEP_SUMMARY"
+      # SMOKE_URL is the same live Worker on workers.dev. The public hostname comes second,
+      # because its bot protection may turn this machine away; the summary says if it did.
+      # The first deploy also waits for that hostname's DNS record and certificate.
+      - run: |
+          node ci/smoke.mjs "$SMOKE_URL" "$EXPECTED_SHA" --no-cache | tee -a "$GITHUB_STEP_SUMMARY"
+          node ci/smoke.mjs "$SITE_URL" "$EXPECTED_SHA" --public | tee -a "$GITHUB_STEP_SUMMARY"
         shell: bash
         env:
           SMOKE_DEADLINE_S: ${{ steps.previous.outputs.versions == '' && '900' || '120' }}

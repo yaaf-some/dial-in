@@ -31,17 +31,20 @@ const USER = "GET /user/tokens/verify";
 const OWNED = "GET /accounts/:id/tokens/verify";
 const BUCKET = "GET /accounts/:id/r2/buckets/dial-in-tofu-state";
 const CREATE = "POST /accounts/:id/r2/buckets";
+const WORKERS_DEV = "GET /accounts/:id/workers/subdomain";
 const healthy = {
   [ZONES]: [{ account: { id: ACCOUNT } }],
   [USER]: { id: "user-token", status: "active" },
   [BUCKET]: { name: "dial-in-tofu-state" },
+  [WORKERS_DEV]: { subdomain: "someone" },
 };
 
 test("a user token becomes R2 keys, and an existing bucket is left alone", async (t) => {
   const { url, calls } = await api(t, healthy);
-  const { created, env } = await cloudflareEnv({ token: "secret", api: url });
+  const { created, smokeUrl, env } = await cloudflareEnv({ token: "secret", api: url });
   assert.equal(created, false);
-  assert.deepEqual(calls, [ZONES, USER, BUCKET]);
+  assert.equal(smokeUrl, "https://dial-in.someone.workers.dev");
+  assert.deepEqual(calls, [ZONES, USER, BUCKET, WORKERS_DEV]);
   assert.deepEqual(env, {
     CLOUDFLARE_ACCOUNT_ID: ACCOUNT,
     TF_VAR_cloudflare_account_id: ACCOUNT,
@@ -61,7 +64,7 @@ test("an account-owned token is verified on the account endpoint", async (t) => 
 test("a missing bucket is created", async (t) => {
   const { url, calls } = await api(t, { ...healthy, [BUCKET]: null, [CREATE]: {} });
   assert.equal((await cloudflareEnv({ token: "s", api: url })).created, true);
-  assert.equal(calls.at(-1), CREATE);
+  assert.equal(calls.at(-2), CREATE);
 });
 
 test("losing the race to create the bucket is not an error", async (t) => {
@@ -75,6 +78,7 @@ test("every problem stops the run and says what is wrong", async (t) => {
     [{ [ZONES]: [] }, /Zone Read/],
     [{ [USER]: null }, /not valid/],
     [{ [USER]: { id: "x", status: "disabled" } }, /disabled/],
+    [{ [WORKERS_DEV]: null }, /no workers.dev subdomain/],
     [{ [BUCKET]: null }, /POST .*r2\/buckets: HTTP 404 1000 no/],
   ];
   for (const [change, message] of broken) {

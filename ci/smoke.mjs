@@ -1,4 +1,6 @@
-// Checks a live deployment from outside: node ci/smoke.mjs <url> <7-char sha> [--no-cache]
+// Checks a live deployment from outside: node ci/smoke.mjs <url> <7-char sha> [--no-cache|--public]
+//   --no-cache  for a *.workers.dev address, where Cloudflare has no Cache API
+//   --public    for the public hostname, which may answer a CI machine with a bot challenge
 // Each check is retried until one shared deadline (SMOKE_DEADLINE_S, default 120), since a
 // new version takes time to reach every location. Nothing is written: POST /api/evaluate
 // only computes, and POST /api/shots is never called.
@@ -126,14 +128,41 @@ export async function smoke(
   return allPassed;
 }
 
+/**
+ * True if Cloudflare answers with a bot challenge. That proves the DNS record, the
+ * certificate and that Cloudflare serves the name, but nothing about the Worker.
+ */
+export async function isChallenged(
+  url,
+  { deadlineMs = 120_000, intervalMs = 3_000 } = {},
+) {
+  const deadline = Date.now() + deadlineMs;
+  for (;;) {
+    try {
+      const response = await fetch(url, { signal: AbortSignal.timeout(10_000) });
+      return response.headers.get("cf-mitigated") === "challenge";
+    } catch {
+      // No answer yet. A name that stays silent is left for the checks to report.
+      if (Date.now() + intervalMs > deadline) return false;
+      await new Promise((resolve) => setTimeout(resolve, intervalMs));
+    }
+  }
+}
+
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   const [url, sha, flag] = process.argv.slice(2);
   if (!url || !sha) {
-    console.error("usage: node ci/smoke.mjs <url> <sha> [--no-cache]");
+    console.error("usage: node ci/smoke.mjs <url> <sha> [--no-cache|--public]");
     process.exit(2);
   }
   const deadlineMs = Number(process.env.SMOKE_DEADLINE_S || 120) * 1000;
   const cache = flag !== "--no-cache";
   if (!cache) console.log("SKIP  edge cache: this address has no Cache API");
+  if (flag === "--public" && (await isChallenged(url, { deadlineMs }))) {
+    console.log(
+      `SKIP  ${url} is up, but its bot protection challenged this machine. Nothing behind it was checked from here.`,
+    );
+    process.exit(0);
+  }
   process.exitCode = (await smoke(url, sha, { deadlineMs, cache })) ? 0 : 1;
 }
