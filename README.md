@@ -100,3 +100,9 @@ just check    # lint, types and tests
 4. [Abuse and cost limits without accounts](docs/adr/004-zero-auth-abuse-and-cost-guardrails.md)
 5. [Cache API for lists, KV for flags](docs/adr/005-cache-api-vs-kv-consistency.md)
 6. [No Go in this repository](docs/adr/006-no-go-in-this-repository.md)
+7. [Taste leads the advice](docs/adr/007-taste-leads-the-advice.md)
+8. [A flow model from published measurements](docs/adr/008-a-measured-flow-model.md)
+
+## Third-party data
+
+[packages/model/measured](packages/model/measured/README.md) holds measured espresso shots from Waszkiewicz et al. under GPL-3.0. The licence covers that folder.
