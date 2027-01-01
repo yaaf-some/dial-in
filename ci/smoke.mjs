@@ -3,7 +3,8 @@
 //   --public    for the public hostname, which may answer a CI machine with a bot challenge
 // Each check is retried until one shared deadline (SMOKE_DEADLINE_S, default 120), since a
 // new version takes time to reach every location. Nothing is written: POST /api/evaluate
-// only computes, and POST /api/shots is never called.
+// only computes, and POST /api/shots names a recipe that does not exist, so its INSERT runs
+// and adds no row.
 import { pathToFileURL } from "node:url";
 
 const BREW = {
@@ -36,6 +37,14 @@ export function parseServerTiming(header) {
 const must = (ok, observed) => {
   if (!ok) throw new Error(observed);
   return observed;
+};
+
+const errorCode = (text) => {
+  try {
+    return JSON.parse(text).error?.code;
+  } catch {
+    return undefined;
+  }
 };
 
 export function checks(url, sha, { cache = true } = {}) {
@@ -72,6 +81,10 @@ export function checks(url, sha, { cache = true } = {}) {
         `HTTP ${response.status}, ${type}, starts with a doctype: ${isHtml}`,
       );
     },
+    "GET / refuses to be framed": async () => {
+      const value = (await get("/")).headers.get("X-Frame-Options");
+      return must(value === "DENY", `X-Frame-Options: ${value}`);
+    },
     "Server-Timing is present and parses": async () => {
       const header = (await get("/api/health")).headers.get("Server-Timing");
       must(header !== null, "no Server-Timing header");
@@ -90,6 +103,40 @@ export function checks(url, sha, { cache = true } = {}) {
         return must(seen.at(-1) === "HIT", seen.join(" > "));
       },
     }),
+    // The write path as far as it can go on a live leaderboard without leaving a row.
+    "POST /api/shots reaches the database and adds nothing": async () => {
+      const response = await get("/api/shots", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          ...BREW,
+          perceivedTaste: "balanced",
+          recipeId: "smoke-no-such-recipe",
+        }),
+      });
+      const text = await response.text();
+      const code = errorCode(text);
+      // The kill switch is a choice, not a broken deploy, so it must not cause a rollback.
+      if (response.status === 503 && code === "writes_disabled") {
+        return "writes are paused by the kill switch, so the database was not reached";
+      }
+      return must(
+        response.status === 400 && code === "unknown_recipe",
+        `HTTP ${response.status} ${text.slice(0, 200)}`,
+      );
+    },
+    // Every one of them has to answer, so that a fault on half the requests cannot slip
+    // through on a lucky retry. These also run where there is no cache to check.
+    "GET /api/recipes and /api/shots answer 200 five times in a row": async () => {
+      for (const path of ["/api/recipes", "/api/shots"]) {
+        for (let n = 1; n <= 5; n++) {
+          const response = await get(path);
+          await response.arrayBuffer();
+          must(response.ok, `${path} read ${n}: HTTP ${response.status}`);
+        }
+      }
+      return "10 of 10";
+    },
     "the stable and canary rings run different engines": async () => {
       const stable = await evaluate("stable");
       const canary = await evaluate("canary");
@@ -159,6 +206,12 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   const cache = flag !== "--no-cache";
   if (!cache) console.log("SKIP  edge cache: this address has no Cache API");
   if (flag === "--public" && (await isChallenged(url, { deadlineMs }))) {
+    // A skipped check must not look like a passed one on a green run.
+    if (process.env.GITHUB_ACTIONS) {
+      console.error(
+        `::warning::Not checked from CI: ${url} (bot challenge), including its edge cache.`,
+      );
+    }
     console.log(
       `SKIP  ${url} is up, but its bot protection challenged this machine. Nothing behind it was checked from here.`,
     );
