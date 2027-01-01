@@ -42,7 +42,16 @@ The recording runs on a local Worker, so the commit reads `local`, the times are
 | A failed release is rolled back, against a fake Cloudflare                   | [release.test.mjs](ci/release.test.mjs)                                                                            | `npm run test:ci`              |
 | The demo shows real responses                                                | [record.mjs](tests/demo/record.mjs) stops if the statuses differ                                                   | `node tests/demo/record.mjs`   |
 
-**Not proven yet:** anything about production. No latency, hit rate, real deploy or real rollback has been measured, so none is claimed here.
+### On the live site
+
+Measured on 2027-01-01 at https://dialin.yaafsome.fyi, from one machine, answered by Cloudflare's IAD location.
+
+- **Cache:** in a real browser, logging a shot showed `PURGED`, then `MISS`, then `HIT`. The headers and the panel agreed.
+- **Time inside the Worker** (the `edge` segment), 40 requests each: a cache hit took 4 ms at the median and 6 ms at p95. Skipping the cache and reading D1 took 26 ms and 29 ms.
+- **Rollback:** a [drill](https://github.com/yaaf-some/dial-in/actions/runs/53169203804) released a build that fails its smoke test on purpose. The smoke test kept trying for 2 minutes, then the pipeline restored the earlier version in 3 seconds. The public site was seen serving the drill build, then the earlier commit again. That run is red by design.
+- **First release:** the [first run](https://github.com/yaaf-some/dial-in/actions/runs/53166392310) is red for a real reason. Cloudflare's bot protection turned GitHub's machine away, so its smoke test could not reach the site. [ADR 002](docs/adr/002-opentofu-vs-cf-cli-ownership.md) has the fix.
+
+**Not proven yet:** speed from other places, the hit rate under real traffic, and how far real traffic can overshoot the rate limits.
 
 ## Why I built this
 

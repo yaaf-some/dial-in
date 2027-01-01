@@ -31,7 +31,7 @@ Anyone can write to the database without logging in. One script must not fill th
 - The limits are [approximate and per location](https://developers.cloudflare.com/workers/runtime-apis/bindings/rate-limit/). A client can exceed them, or start fresh in another location.
 - People behind one address share the 300 units.
 - A rejected request still spends a Worker request. A flood can use up the day's quota and take the API down until 00:00 UTC. Cost stays capped, availability does not.
-- Normal reads are not limited.
+- Normal reads are not limited, except on the `workers.dev` address. It has no cache, so every read there reaches D1 and counts.
 - Between prunes the table can exceed 100 visitor rows.
 
 ## Evidence

@@ -19,7 +19,7 @@ Every API response carries `Server-Timing` and six `X-Dialin-*` headers. The bro
 
 ## Consequences
 
-- **In production, pure CPU segments read 0.** [Deployed Workers freeze their clocks between I/O](https://developers.cloudflare.com/workers/runtime-apis/performance/) as a defence against Spectre. The `engine` segment does no I/O, so it will report 0 however long it takes. The panel prints "0 ms, below the clock". Locally the clock runs, so the same segment can be above 0. Real CPU time needs Cloudflare's profiler.
+- **In production, pure CPU segments read 0.** [Deployed Workers freeze their clocks between I/O](https://developers.cloudflare.com/workers/runtime-apis/performance/) as a defence against Spectre. The `engine` segment does no I/O, so it reports 0 however long it takes. The panel prints "0 ms, below the clock". Locally the clock runs, so the same segment can be above 0. Real CPU time needs Cloudflare's profiler.
 - `edge` misses CPU work for the same reason. Read it as time spent waiting, not as total cost.
 - `network` is a subtraction between two clocks. If the result would be negative, no figure is shown.
 - Anyone can read the timings, the commit and the location. They contain no address and no session id.
@@ -30,4 +30,4 @@ Every API response carries `Server-Timing` and six `X-Dialin-*` headers. The bro
 - [`telemetry.test.ts`](../../apps/worker/src/telemetry.test.ts): a 30 ms query measures at least 29 ms, and only work that ran is named.
 - [`resource-timing.test.ts`](../../apps/web/src/lib/resource-timing.test.ts) and [`latency-bar.test.ts`](../../apps/web/src/lib/latency-bar.test.ts): matching, missing and frozen values.
 - [`xray.spec.ts`](../../tests/e2e/xray.spec.ts): the panel repeats the headers and the browser's own measurement.
-- Not proven yet: the frozen clock on the live site. The link above is Cloudflare's statement, not our measurement.
+- On 2027-01-01 every evaluation in a browser session on the live site reported `engine;dur=0`.

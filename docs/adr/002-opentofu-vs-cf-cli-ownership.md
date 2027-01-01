@@ -35,4 +35,5 @@ The line is drawn at what must outlive a deploy.
 
 - [`ci/cloudflare-env.test.mjs`](../../ci/cloudflare-env.test.mjs) and [`ci/release.test.mjs`](../../ci/release.test.mjs) cover setup and rollback against fake servers.
 - [`checks.yml`](../../.github/workflows/checks.yml) runs `tofu fmt`, `tofu validate` and a dry-run deploy.
-- Not proven yet: an apply, a deploy or a rollback against a real Cloudflare account.
+- [A release](https://github.com/yaaf-some/dial-in/actions/runs/53168944272) applied the infrastructure, migrated, deployed and passed its smoke test on the real account.
+- [A rollback drill](https://github.com/yaaf-some/dial-in/actions/runs/53169203804) released a build that fails on purpose. The pipeline restored the earlier version and confirmed its commit. The public hostname served that commit again too.
