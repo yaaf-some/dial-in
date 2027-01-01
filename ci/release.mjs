@@ -8,7 +8,7 @@ import { appendFileSync } from "node:fs";
 import { promisify } from "node:util";
 
 const WORKER = "dial-in";
-const { SITE_URL, GITHUB_OUTPUT, PREVIOUS_VERSIONS, PREVIOUS_COMMIT } = process.env;
+const { SMOKE_URL, GITHUB_OUTPUT, PREVIOUS_VERSIONS, PREVIOUS_COMMIT } = process.env;
 const deadlineMs = Number(process.env.ROLLBACK_DEADLINE_S || 120) * 1000;
 
 const cf = async (...args) => {
@@ -36,7 +36,7 @@ async function liveVersions() {
 
 async function liveCommit() {
   const signal = AbortSignal.timeout(10_000);
-  const response = await fetch(new URL("/api/health", SITE_URL), { signal }).catch(
+  const response = await fetch(new URL("/api/health", SMOKE_URL), { signal }).catch(
     () => null,
   );
   return (response?.ok && response.headers.get("X-Dialin-Commit")) || "";

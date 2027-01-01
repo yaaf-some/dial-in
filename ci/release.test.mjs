@@ -51,7 +51,7 @@ async function run(t, command, { live, commits = {}, stuck = false, env = {} }) 
         CLOUDFLARE_API_BASE_URL: url,
         CLOUDFLARE_API_TOKEN: "not-a-real-token",
         CLOUDFLARE_ACCOUNT_ID: "acc",
-        SITE_URL: url,
+        SMOKE_URL: url,
         GITHUB_OUTPUT: output,
         ROLLBACK_DEADLINE_S: "0",
         ...env,

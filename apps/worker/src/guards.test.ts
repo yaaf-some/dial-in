@@ -182,6 +182,17 @@ describe("rate limits", () => {
     expect((await get("/api/shots", { session })).status).toBe(200);
   });
 
+  it("every read counts on workers.dev, which has no cache", {
+    timeout: 40_000,
+  }, async () => {
+    await insideOneWindow();
+    const headers = { Cookie: `dialin_session=${crypto.randomUUID()}` };
+    const read = () =>
+      exports.default.fetch("https://dial-in.someone.workers.dev/api/shots", { headers });
+    for (let i = 0; i < 60; i++) expect((await read()).status).toBe(200);
+    await expectError(await read(), 429, "rate_limited");
+  });
+
   it("dropping the cookie runs into the network limit of 300", {
     timeout: 40_000,
   }, async () => {

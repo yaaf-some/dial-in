@@ -65,8 +65,16 @@ export async function cloudflareEnv({
       throw new Error(create.problem);
   }
 
+  const workersDev = await call("GET", `/accounts/${accountId}/workers/subdomain`);
+  if (!workersDev.result?.subdomain) {
+    throw new Error(`The account has no workers.dev subdomain. ${workersDev.problem}`);
+  }
+
   return {
     created,
+    // Where CI tests the live Worker. The zone's bot protection turns CI machines away from
+    // the public hostname, and the Free plan has no exceptions to it. See docs/adr/002.
+    smokeUrl: `https://dial-in.${workersDev.result.subdomain}.workers.dev`,
     env: {
       CLOUDFLARE_ACCOUNT_ID: accountId,
       TF_VAR_cloudflare_account_id: accountId,
@@ -79,13 +87,13 @@ export async function cloudflareEnv({
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const { created, env } = await cloudflareEnv({
+  const { created, smokeUrl, env } = await cloudflareEnv({
     token: process.env.CLOUDFLARE_API_TOKEN,
     accountId: process.env.CLOUDFLARE_ACCOUNT_ID,
   });
   // Masked before anything else is printed, so no later step can log them.
   for (const value of new Set(Object.values(env))) console.log(`::add-mask::${value}`);
   const lines = Object.entries(env).map(([name, value]) => `${name}=${value}\n`);
-  appendFileSync(process.env.GITHUB_ENV, lines.join(""));
+  appendFileSync(process.env.GITHUB_ENV, `${lines.join("")}SMOKE_URL=${smokeUrl}\n`);
   console.log(`State bucket ${BUCKET}: ${created ? "created" : "already there"}`);
 }

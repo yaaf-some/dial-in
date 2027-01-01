@@ -28,6 +28,7 @@ The line is drawn at what must outlive a deploy.
 - A pull request can show infrastructure changes as a plan before anything happens.
 - OpenTofu state lives in an R2 bucket that [`ci/cloudflare-env.mjs`](../../ci/cloudflare-env.mjs) creates. That bucket is the one resource no tool tracks.
 - Order matters: OpenTofu, then migrations, then code. The first preview fails until a deploy from `main` has created the preview database.
+- **The pipeline tests the live Worker on its `workers.dev` address.** Bot Fight Mode protects the whole zone, which Dial-In shares, and it challenged GitHub's runners on the first release. The Free plan [has no exceptions to it](https://developers.cloudflare.com/bots/get-started/bot-fight-mode/#limitations). The address serves the same deployment but has no Cache API, so a cache hit on the live site is checked by hand or by a browser. If the public hostname does answer, it gets the full test too.
 - A rollback restores code only. [Cloudflare does not change connected resources](https://developers.cloudflare.com/workers/versions-and-deployments/rollbacks/), and migrations are not reversed, so each migration must be additive. Review enforces that rule. No test does.
 
 ## Evidence

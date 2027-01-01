@@ -78,11 +78,16 @@ app.get("/api/health", async (c) => {
   return c.json({ ok, commit, pop, isolate }, ok ? 200 : 503);
 });
 
-/** A bypass always costs a database query, so it is limited. Normal reads are not. */
+/**
+ * A bypass always costs a database query, so it is limited. Normal reads are not, except
+ * on workers.dev, where there is no cache and each one reaches the database too.
+ */
 async function wantsBypass(c: Context<AppEnv>) {
-  if (c.req.header(CACHE_BYPASS_HEADER) !== "1") return false;
-  await limit(c.env, c.req.raw, c.get("sessionId"), 1);
-  return true;
+  const bypass = c.req.header(CACHE_BYPASS_HEADER) === "1";
+  if (bypass || new URL(c.req.url).hostname.endsWith(".workers.dev")) {
+    await limit(c.env, c.req.raw, c.get("sessionId"), 1);
+  }
+  return bypass;
 }
 
 app.get("/api/recipes", async (c) => {

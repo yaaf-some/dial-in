@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { test } from "node:test";
-import { parseServerTiming, smoke } from "./smoke.mjs";
+import { isChallenged, parseServerTiming, smoke } from "./smoke.mjs";
 
 const SHA = "abc1234";
 
@@ -125,4 +125,18 @@ test("Server-Timing: commas inside quotes do not split an entry", () => {
   for (const bad of ["", "edge", "edge;dur=1,,", "edge;dur=1 x"]) {
     assert.throws(() => parseServerTiming(bad), undefined, bad);
   }
+});
+
+test("only a Cloudflare challenge counts as one, not any 403 and not silence", async () => {
+  const replies = [{ "cf-mitigated": "challenge" }, {}];
+  const server = createServer((_, response) =>
+    response.writeHead(403, replies.shift()).end(),
+  );
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const url = `http://127.0.0.1:${server.address().port}`;
+  const once = { deadlineMs: 0 };
+  assert.equal(await isChallenged(url, once), true);
+  assert.equal(await isChallenged(url, once), false);
+  await new Promise((resolve) => server.close(resolve));
+  assert.equal(await isChallenged(url, once), false);
 });
