@@ -2,6 +2,7 @@ import { applyD1Migrations, type D1Migration, reset } from "cloudflare:test";
 import { env, exports } from "cloudflare:workers";
 import { errorResponseSchema, type Ring, TELEMETRY_HEADERS } from "@dial-in/shared";
 import { expect } from "vitest";
+import { forgetFlags } from "./flags.ts";
 
 export const ORIGIN = "https://dialin.test";
 export const edgeCache = (caches as CacheStorage & { default: Cache }).default;
@@ -19,10 +20,16 @@ export const GOOD_BREW = {
 /** Empty D1, KV, cache and limiters, then the real migrations. */
 export async function freshStorage() {
   await reset();
+  forgetFlags();
   const { TEST_MIGRATIONS } = env as unknown as { TEST_MIGRATIONS: D1Migration[] };
   await applyD1Migrations(env.DIALIN_DB, TEST_MIGRATIONS);
   await edgeCache.delete(`${ORIGIN}/api/shots`);
   await edgeCache.delete(`${ORIGIN}/api/recipes`);
+}
+
+export async function setFlag(key: string, value: string) {
+  await env.DIALIN_CONFIG.put(key, value);
+  forgetFlags();
 }
 
 interface Options {

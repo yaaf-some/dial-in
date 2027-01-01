@@ -12,7 +12,7 @@ function WireTag({ id }: { id: SectionId }) {
   const span = useStore(telemetryStore).lastByRoute[route];
   const ttfb = span?.timings.clientTtfbMs ?? null;
   return (
-    <p className="wire-tag" data-testid={`wire-${id}`}>
+    <div className="wire-tag" data-testid={`wire-${id}`}>
       <span>{route}</span>
       {span ? (
         <>
@@ -22,7 +22,7 @@ function WireTag({ id }: { id: SectionId }) {
       ) : (
         <span>not called yet</span>
       )}
-    </p>
+    </div>
   );
 }
 
