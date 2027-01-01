@@ -33,13 +33,15 @@ export default defineConfig(({ mode, isPreview }) => {
         DIALIN_DB: bindings.d1({ id: isDeployed ? d1Id : LOCAL_D1_ID }),
         DIALIN_CONFIG: bindings.kv({ id: isDeployed ? kvId : LOCAL_KV_ID }),
         // Per visitor session. POST /api/evaluate costs 1, POST /api/shots costs 5.
+        // A namespace's counters are shared by everything on the account that names it,
+        // so previews get their own and cannot use up the live allowance.
         SESSION_LIMITER: bindings.rateLimit({
-          namespace: "7301",
+          namespace: isPreview ? "7303" : "7301",
           simple: { limit: 60, period: 60 },
         }),
         // Per network address, and looser. Catches a client that drops its session cookie.
         NETWORK_LIMITER: bindings.rateLimit({
-          namespace: "7302",
+          namespace: isPreview ? "7304" : "7302",
           simple: { limit: 300, period: 60 },
         }),
         APP_MODE: bindings.text(mode ?? "production"),
