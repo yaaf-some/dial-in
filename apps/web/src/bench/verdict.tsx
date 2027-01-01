@@ -69,9 +69,9 @@ export function CanaryDelta() {
       ) : (
         <>
           <span>
-            score {scoreChange > 0 && "+"}
-            {scoreChange < 0 && "−"}
-            {Math.abs(scoreChange)}
+            {scoreChange === 0
+              ? "same score"
+              : `score ${scoreChange > 0 ? "+" : "−"}${Math.abs(scoreChange)}`}
           </span>
           {changes.map(({ field, v1, v2 }) => (
             <span key={field}>

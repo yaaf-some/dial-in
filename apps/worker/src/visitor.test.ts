@@ -6,8 +6,8 @@ import {
   evaluateResponseSchema,
   TELEMETRY_HEADERS,
 } from "@dial-in/shared";
-import { beforeEach, expect, it } from "vitest";
-import { freshStorage, GOOD_BREW, get, post } from "./helpers.ts";
+import { beforeEach, expect, it, vi } from "vitest";
+import { freshStorage, GOOD_BREW, get, post, setFlag } from "./helpers.ts";
 import { assignRing } from "./visitor.ts";
 
 beforeEach(freshStorage);
@@ -20,12 +20,12 @@ async function expectEngine(res: Response, version: EngineVersion) {
 }
 
 it("the ring cookie picks the engine, whatever the percentage says", async () => {
-  await env.DIALIN_CONFIG.put("canary_default_pct", "100");
+  await setFlag("canary_default_pct", "100");
   const stable = await post("/api/evaluate", GOOD_BREW, { ring: "stable" });
   expect(ringOf(stable)).toBe("stable");
   await expectEngine(stable, "v1-stable");
 
-  await env.DIALIN_CONFIG.put("canary_default_pct", "0");
+  await setFlag("canary_default_pct", "0");
   const canary = await post("/api/evaluate", GOOD_BREW, { ring: "canary" });
   expect(ringOf(canary)).toBe("canary");
   await expectEngine(canary, "v2-canary");
@@ -42,7 +42,7 @@ it.each([
   ["lots", "v1-stable"],
   ["101", "v1-stable"],
 ] as const)("without a cookie, canary_default_pct=%s means %s", async (pct, version) => {
-  await env.DIALIN_CONFIG.put("canary_default_pct", pct);
+  await setFlag("canary_default_pct", pct);
   await expectEngine(await post("/api/evaluate", GOOD_BREW), version);
   const nonsense = { headers: { Cookie: "dialin_ring=purple" } };
   await expectEngine(await post("/api/evaluate", GOOD_BREW, nonsense), version);
@@ -83,9 +83,9 @@ it("reports the flags, and the defaults when they are missing or malformed", asy
 
   const set = (writes: string, banner: string, pct: string) =>
     Promise.all([
-      env.DIALIN_CONFIG.put("writes_enabled", writes),
-      env.DIALIN_CONFIG.put("banner_notice", banner),
-      env.DIALIN_CONFIG.put("canary_default_pct", pct),
+      setFlag("writes_enabled", writes),
+      setFlag("banner_notice", banner),
+      setFlag("canary_default_pct", pct),
     ]);
   await set("maybe", "  ", "-5");
   expect(await read()).toEqual(defaults);
@@ -95,4 +95,11 @@ it("reports the flags, and the defaults when they are missing or malformed", asy
     bannerNotice: "Back at noon",
     canaryDefaultPct: 25,
   });
+});
+
+it("asks KV for a flag once, not once per request", async () => {
+  const kv = vi.spyOn(env.DIALIN_CONFIG, "get");
+  for (let i = 0; i < 5; i++) await get("/api/shots");
+  expect(kv).toHaveBeenCalledTimes(1);
+  kv.mockRestore();
 });

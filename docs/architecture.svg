@@ -1,0 +1,139 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 1120" width="1200" height="1120" role="img" aria-labelledby="title desc">
+<title id="title">Dial-In architecture</title>
+<desc id="desc">A browser talks to one Cloudflare location. Static assets are served there without running code. Requests to /api/* run the Worker, which uses rate limiters and a cache in the same location, and the D1 database and KV flags outside it. A HIT turns back at the cache. A MISS goes on to D1 and fills the cache on the way back. A logged shot is inserted in D1 and deletes the cached list on the way back, which is reported as PURGED. Delivery runs in GitHub Actions: checks, OpenTofu, migrate, deploy, smoke test, live, with a rollback if the deploy or the smoke test fails.</desc>
+<style>
+.serif{font-family:"Young Serif",Georgia,"Times New Roman",serif}
+.sans{font-family:Jost,"Avenir Next","Segoe UI",Helvetica,Arial,sans-serif;font-size:17px}
+.mono{font-family:"DM Mono",ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;font-size:16px}
+.ink{fill:#1b1a18}.faint{fill:#69645a}.clay{fill:#a3431f}
+.box{fill:#fbf9f4;stroke:#1b1a18;stroke-width:1.5}
+.line{fill:none;stroke:#1b1a18;stroke-width:1.75}
+.hit{stroke:#38bdf8}.warn{stroke:#f59e0b}.hit,.warn{fill:none;stroke-width:2.75}
+.fhit{fill:#38bdf8}.fwarn{fill:#f59e0b}
+.pale{fill:#d7dee6}.dim{fill:#8b98a7}
+</style>
+<defs>
+<marker id="ink" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0L10 5L0 10z" fill="#1b1a18"/></marker>
+<marker id="clay" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0L10 5L0 10z" fill="#c85a32"/></marker>
+<marker id="hitm" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0L10 5L0 10z" fill="#38bdf8"/></marker>
+<marker id="warnm" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0L10 5L0 10z" fill="#f59e0b"/></marker>
+</defs>
+<rect width="1200" height="1120" fill="#f6f3ec"/>
+<text x="40" y="62" class="serif ink" font-size="36">Dial-In, from request to release</text>
+<path d="M40 84H1160" stroke="#1b1a18" stroke-width="1.5"/>
+<rect x="40" y="150" width="190" height="225" class="box"/>
+<text x="60" y="186" class="serif ink" font-size="24">Browser</text>
+<text x="212" y="212" class="mono ink" text-anchor="end">/</text>
+<text x="212" y="330" class="mono ink" text-anchor="end">/api/*</text>
+<text x="60" y="252" class="sans faint">The page and the</text>
+<text x="60" y="275" class="sans faint">X-Ray panel</text>
+<rect x="280" y="115" width="630" height="280" fill="#f1e5d9" stroke="#c85a32" stroke-width="1.75" stroke-dasharray="7 5"/>
+<text x="300" y="146" class="mono clay">One Cloudflare location, near the visitor</text>
+<rect x="300" y="170" width="590" height="72" class="box"/>
+<text x="320" y="214" class="serif ink" font-size="24">Static assets</text>
+<text x="500" y="212" class="sans faint">Page, script, styles and fonts. No Worker runs.</text>
+<rect x="300" y="262" width="180" height="113" class="box"/>
+<text x="316" y="297" class="serif ink" font-size="24">Worker</text>
+<text x="316" y="328" class="sans faint">Brew engine, API,</text>
+<text x="316" y="351" class="sans faint">timing headers</text>
+<rect x="505" y="262" width="175" height="113" class="box"/>
+<text x="521" y="297" class="serif ink" font-size="24">Limiters</text>
+<text x="521" y="328" class="sans faint">60 per session,</text>
+<text x="521" y="351" class="sans faint">300 per network</text>
+<rect x="705" y="262" width="185" height="113" class="box"/>
+<text x="721" y="297" class="serif ink" font-size="24">Cache</text>
+<text x="721" y="328" class="sans faint">Shots for 300 s,</text>
+<text x="721" y="351" class="sans faint">recipes for 3600 s</text>
+<path d="M230 206H296" class="line" marker-end="url(#ink)"/><path d="M230 324H296" class="line" marker-end="url(#ink)"/>
+<rect x="960" y="115" width="200" height="105" class="box"/>
+<text x="980" y="150" class="serif ink" font-size="24">KV</text>
+<text x="980" y="179" class="sans faint">Flags: canary share,</text>
+<text x="980" y="202" class="sans faint">writes on or off</text>
+<rect x="960" y="262" width="200" height="113" class="box"/>
+<text x="980" y="297" class="serif ink" font-size="24">D1</text>
+<text x="980" y="328" class="sans faint">One SQL database:</text>
+<text x="980" y="351" class="sans faint">recipes and shots</text>
+<path d="M910 167H956" class="line" marker-end="url(#ink)"/><path d="M910 318H956" class="line" marker-end="url(#ink)"/>
+<rect x="40" y="425" width="1120" height="425" fill="#0c1117"/>
+<text x="225" y="462" class="mono dim" text-anchor="middle">Browser</text>
+<path d="M225 476V832" stroke="#26303b" stroke-width="1.5"/>
+<text x="410" y="462" class="mono dim" text-anchor="middle">Worker</text>
+<path d="M410 476V832" stroke="#26303b" stroke-width="1.5"/>
+<text x="592" y="462" class="mono dim" text-anchor="middle">Limiters</text>
+<path d="M592 476V832" stroke="#26303b" stroke-width="1.5"/>
+<text x="797" y="462" class="mono dim" text-anchor="middle">Cache</text>
+<path d="M797 476V832" stroke="#26303b" stroke-width="1.5"/>
+<text x="1060" y="462" class="mono dim" text-anchor="middle">D1</text>
+<path d="M1060 476V832" stroke="#26303b" stroke-width="1.5"/>
+<text x="64" y="551" class="mono fhit" style="font-size:26px">HIT</text>
+<path d="M225 520H797a22 22 0 0 1 0 44H233" class="hit" marker-end="url(#hitm)"/>
+<rect x="235" y="492" width="147" height="20" fill="#0c1117"/>
+<text x="239" y="507" class="mono pale">GET /api/shots</text>
+<circle cx="410" cy="520" r="5" class="fhit"/>
+<circle cx="797" cy="520" r="5" class="fhit"/>
+<rect x="768" y="492" width="58" height="20" fill="#0c1117"/>
+<text x="797" y="507" class="mono pale" text-anchor="middle">found</text>
+<text x="842" y="547" class="mono dim">D1 is not asked</text>
+<text x="64" y="665" class="mono fwarn" style="font-size:26px">MISS</text>
+<path d="M225 634H1060a22 22 0 0 1 0 44H233" class="warn" marker-end="url(#warnm)"/>
+<rect x="235" y="606" width="147" height="20" fill="#0c1117"/>
+<text x="239" y="621" class="mono pale">GET /api/shots</text>
+<circle cx="410" cy="634" r="5" class="fwarn"/>
+<circle cx="797" cy="634" r="5" class="fwarn"/>
+<rect x="724" y="606" width="147" height="20" fill="#0c1117"/>
+<text x="797" y="621" class="mono pale" text-anchor="middle">nothing stored</text>
+<circle cx="1060" cy="634" r="5" class="fwarn"/>
+<rect x="1026" y="606" width="67" height="20" fill="#0c1117"/>
+<text x="1060" y="621" class="mono pale" text-anchor="middle">SELECT</text>
+<circle cx="797" cy="678" r="5" class="fwarn"/>
+<rect x="724" y="688" width="147" height="20" fill="#0c1117"/>
+<text x="797" y="703" class="mono pale" text-anchor="middle">store the list</text>
+<text x="64" y="783" class="mono fwarn" style="font-size:26px">PURGED</text>
+<path d="M225 752H1060a22 22 0 0 1 0 44H233" class="warn" marker-end="url(#warnm)"/>
+<rect x="235" y="724" width="156" height="20" fill="#0c1117"/>
+<text x="239" y="739" class="mono pale">POST /api/shots</text>
+<circle cx="410" cy="752" r="5" class="fwarn"/>
+<circle cx="592" cy="752" r="5" class="fwarn"/>
+<rect x="524" y="724" width="137" height="20" fill="#0c1117"/>
+<text x="592" y="739" class="mono pale" text-anchor="middle">costs 5 of 60</text>
+<circle cx="1060" cy="752" r="5" class="fwarn"/>
+<rect x="1026" y="724" width="67" height="20" fill="#0c1117"/>
+<text x="1060" y="739" class="mono pale" text-anchor="middle">INSERT</text>
+<circle cx="797" cy="796" r="5" class="fwarn"/>
+<rect x="719" y="806" width="156" height="20" fill="#0c1117"/>
+<text x="797" y="821" class="mono pale" text-anchor="middle">delete the list</text>
+<text x="40" y="902" class="serif ink" font-size="26">Delivery</text>
+<text x="162" y="901" class="mono faint">GitHub Actions, on every push to main</text>
+<rect x="40" y="924" width="160" height="100" class="box"/>
+<text x="54" y="957" class="serif ink" font-size="22">Checks</text>
+<text x="54" y="985" class="sans faint">lint, types, tests,</text>
+<text x="54" y="1007" class="sans faint">scans, dry run</text>
+<path d="M200 974H228" class="line" marker-end="url(#ink)"/>
+<rect x="232" y="924" width="160" height="100" class="box"/>
+<text x="246" y="957" class="serif ink" font-size="22">OpenTofu</text>
+<text x="246" y="985" class="sans faint">D1 and KV, if</text>
+<text x="246" y="1007" class="sans faint">the plan differs</text>
+<path d="M392 974H420" class="line" marker-end="url(#ink)"/>
+<rect x="424" y="924" width="160" height="100" class="box"/>
+<text x="438" y="957" class="serif ink" font-size="22">Migrate</text>
+<text x="438" y="985" class="sans faint">D1 schema, only</text>
+<text x="438" y="1007" class="sans faint">ever added to</text>
+<path d="M584 974H612" class="line" marker-end="url(#ink)"/>
+<rect x="616" y="924" width="160" height="100" class="box"/>
+<text x="630" y="957" class="serif ink" font-size="22">Deploy</text>
+<text x="630" y="985" class="sans faint">page and API,</text>
+<text x="630" y="1007" class="sans faint">one version</text>
+<path d="M776 974H804" class="line" marker-end="url(#ink)"/>
+<rect x="808" y="924" width="160" height="100" class="box"/>
+<text x="822" y="957" class="serif ink" font-size="22">Smoke test</text>
+<text x="822" y="985" class="sans faint">real requests to</text>
+<text x="822" y="1007" class="sans faint">the live site</text>
+<path d="M968 974H996" class="line" marker-end="url(#ink)"/>
+<rect x="1000" y="924" width="160" height="100" class="box"/>
+<text x="1014" y="957" class="serif ink" font-size="22">Live</text>
+<text x="1014" y="985" class="sans faint">commit named in</text>
+<text x="1014" y="1007" class="sans faint">every API reply</text>
+<path d="M888 1024V1068H696V1030" fill="none" stroke="#c85a32" stroke-width="2.25" marker-end="url(#clay)"/>
+<text x="672" y="1060" class="sans clay" text-anchor="end">Rollback, if the deploy or the smoke test fails:</text>
+<text x="672" y="1083" class="sans clay" text-anchor="end">the previous version goes back live and the run stays red</text>
+</svg>

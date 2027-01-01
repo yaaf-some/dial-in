@@ -1,6 +1,6 @@
 import { env, exports } from "cloudflare:workers";
 import { logShotResponseSchema, MAX_BODY_BYTES } from "@dial-in/shared";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { networkKey } from "./guards.ts";
 import {
   countShots,
@@ -10,6 +10,7 @@ import {
   get,
   ORIGIN,
   post,
+  setFlag,
 } from "./helpers.ts";
 
 beforeEach(freshStorage);
@@ -127,8 +128,16 @@ describe("writes", () => {
     expect(shot.createdAt).toMatch(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/);
   });
 
+  it("an unreadable writes_enabled stops shots too", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const down = vi.spyOn(env.DIALIN_CONFIG, "get").mockRejectedValue(new Error("down"));
+    await expectError(await post("/api/shots", GOOD_BREW), 503, "writes_disabled");
+    down.mockRestore();
+    expect((await post("/api/shots", GOOD_BREW)).status).toBe(201);
+  });
+
   it("writes_enabled=false stops shots but not evaluations", async () => {
-    await env.DIALIN_CONFIG.put("writes_enabled", "false");
+    await setFlag("writes_enabled", "false");
     await expectError(await post("/api/shots", GOOD_BREW), 503, "writes_disabled");
     expect(await countShots()).toBe(8);
     expect((await post("/api/evaluate", GOOD_BREW)).status).toBe(200);
