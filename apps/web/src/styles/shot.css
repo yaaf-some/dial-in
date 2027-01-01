@@ -93,23 +93,51 @@
   font-size: 13px;
   color: var(--color-faint);
 }
-.shot-scrub {
+.shot-axis {
   display: flex;
-  align-items: center;
-  gap: 12px;
-  padding-top: 8px;
+  justify-content: space-between;
+  padding-top: 4px;
+  font-family: var(--font-mono);
+  font-size: 13px;
+  color: var(--color-faint);
+}
+/* The handle's centre travels the same width as the charts, so it sits on their cursor. */
+.shot-scrub {
+  --thumb: 16px;
 
-  & button {
-    min-width: 64px;
+  & input {
+    display: block;
+    width: calc(100% + var(--thumb));
     min-height: 44px;
+    margin-inline: calc(var(--thumb) / -2);
+    appearance: none;
+    background-image: linear-gradient(var(--color-rule), var(--color-rule));
+    background-position: center;
+    background-repeat: no-repeat;
+    background-size: 100% 2px;
+    cursor: grab;
+    touch-action: pan-y;
+  }
+  & input::-webkit-slider-thumb {
+    appearance: none;
+    width: var(--thumb);
+    height: var(--thumb);
+    border-radius: 50%;
+    background: var(--color-ink);
+  }
+  & input::-moz-range-thumb {
+    width: var(--thumb);
+    height: var(--thumb);
+    border: 0;
+    border-radius: 50%;
+    background: var(--color-ink);
+  }
+  & button {
+    min-width: 44px;
+    min-height: 44px;
+    text-align: left;
     text-decoration: underline;
     text-underline-offset: 4px;
-  }
-  & input {
-    flex: 1;
-    min-width: 0;
-    min-height: 44px;
-    accent-color: var(--color-ink);
   }
 }
 .shot-table {

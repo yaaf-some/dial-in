@@ -205,10 +205,12 @@ export function MeasuredShot() {
           max={max.pressure}
           series={[series("pressure", points, (n) => points[n]?.pressureBar ?? 0)]}
         />
+        <p className="shot-axis" aria-hidden="true">
+          {[0, 1, 2, 3].map((third) => (
+            <span key={third}>{(END_S / 3) * third} s</span>
+          ))}
+        </p>
         <div className="shot-scrub">
-          <button type="button" onClick={replay.toggle} disabled={!run}>
-            {replay.playing ? "Pause" : "Play"}
-          </button>
           <input
             type="range"
             min={0}
@@ -219,6 +221,9 @@ export function MeasuredShot() {
             aria-valuetext={`${timeS} seconds`}
             onChange={(event) => scrub(Number(event.target.value))}
           />
+          <button type="button" onClick={replay.toggle} disabled={!run}>
+            {replay.playing ? "Pause" : "Play"}
+          </button>
         </div>
         <Readouts run={run} model={model} timeS={timeS} />
         <p className="shot-note">

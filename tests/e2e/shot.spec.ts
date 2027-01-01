@@ -26,6 +26,12 @@ test("a measured shot replays beside the model", async ({ page }) => {
   for (const width of [1440, 390]) {
     await page.setViewportSize({ width, height: 900 });
     await noSidewaysScroll(page);
+    // The slider's handle (16 px wide) has to stand on the charts' cursor line.
+    const slider = await time.boundingBox();
+    const chart = await shot.locator("svg").first().boundingBox();
+    expect(Math.abs((slider?.x ?? 0) + 8 - (chart?.x ?? -99))).toBeLessThanOrEqual(1);
+    const span = (slider?.width ?? 0) - 16;
+    expect(Math.abs(span - (chart?.width ?? -99))).toBeLessThanOrEqual(1);
     await shot.screenshot({ path: `test-results/shots/measured-${width}.png` });
   }
   expect(problems).toEqual([]);
