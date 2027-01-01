@@ -5,10 +5,12 @@ import {
   type BrewInput,
   brewInputSchema,
   ENGINE_VERSIONS,
+  type Evaluation,
   evaluationSchema,
   METHODS,
   ROASTS,
   TASTES,
+  type Taste,
 } from "./schemas.ts";
 
 const shot = (overrides: Partial<BrewInput> = {}): BrewInput => ({
@@ -146,6 +148,83 @@ describe("taste", () => {
     expect(advice.summary).toContain(c.says);
   });
 
+  it.each([
+    // Fast, long and sour: the yield is long too, but stopping sooner extracts less.
+    { input: shot({ yieldG: 36, timeS: 21, perceivedTaste: "sour" }), says: "finer" },
+    // Short, slow and astringent: running on would extract even more.
+    {
+      input: shot({ yieldG: 27, timeS: 40, perceivedTaste: "astringent" }),
+      says: "coarser",
+    },
+    {
+      input: shot({ yieldG: 12, timeS: 30, perceivedTaste: "sour" }),
+      says: "run to about 32 g",
+    },
+  ])("lets $input.perceivedTaste pick which wrong number to fix", (c) => {
+    for (const version of ENGINE_VERSIONS) {
+      expect(evaluateBrew(c.input, version).advice.summary).toContain(c.says);
+    }
+  });
+
+  it.each([
+    shot({ timeS: 45, perceivedTaste: "sour" }),
+    shot({ timeS: 15, perceivedTaste: "bitter" }),
+  ])("says so when a $perceivedTaste shot ran the other way", (input) => {
+    for (const version of ENGINE_VERSIONS) {
+      const { advice } = evaluateBrew(input, version);
+      expect(advice).toMatchObject({ lever: "prep", aim: null });
+      expect(advice.summary).toContain("do not usually go together");
+    }
+  });
+
+  it("names the number that disagrees and still moves the right way", () => {
+    const { advice } = v1(shot({ yieldG: 36, perceivedTaste: "sour" }));
+    expect(advice).toMatchObject({ lever: "grind", aim: { value: 31 } });
+    expect(advice.summary).toContain("even though the yield is long");
+  });
+
+  it("leaves a balanced cup alone even off the usual numbers", () => {
+    for (const version of ENGINE_VERSIONS) {
+      const input = shot({ timeS: 14, perceivedTaste: "balanced" });
+      expect(evaluateBrew(input, version).advice.lever).toBe("none");
+    }
+  });
+
+  it("never moves extraction against the taste, and never answers sour like bitter", () => {
+    // 1 means the advice extracts more, -1 less, 0 neither. Dose follows the basket.
+    const direction = (brew: BrewInput, { lever, summary, aim }: Evaluation["advice"]) => {
+      if (lever === "grind") {
+        return summary.includes("finer") ? 1 : summary.includes("coarser") ? -1 : 0;
+      }
+      if (!aim || lever === "dose" || aim.field === "flowRateGs") return 0;
+      return Math.sign(aim.value - brew[aim.field]);
+    };
+    const wrong: unknown[] = [];
+    for (const method of METHODS)
+      for (const roast of ROASTS)
+        for (const doseG of [12, 15, 19, 22])
+          for (const ratio of method === "aeropress" ? [8, 14, 20] : [0.8, 1.8, 2.2, 3])
+            for (const timeS of [8, 21, 28, 42, 110, 240])
+              for (const tempC of [80, 91, 93, 99])
+                for (const version of ENGINE_VERSIONS) {
+                  const yieldG = Math.round(doseG * ratio);
+                  const brew = shot({ method, roast, doseG, yieldG, timeS, tempC });
+                  const advise = (perceivedTaste: Taste) =>
+                    evaluateBrew({ ...brew, perceivedTaste }, version).advice;
+                  const sour = advise("sour");
+                  const bitter = advise("bitter");
+                  if (
+                    direction(brew, sour) < 0 ||
+                    direction(brew, bitter) > 0 ||
+                    direction(brew, advise("astringent")) > 0 ||
+                    sour.summary === bitter.summary
+                  ) {
+                    wrong.push({ brew, version });
+                  }
+                }
+    expect(wrong.slice(0, 3)).toEqual([]);
+  });
+
   it("never changes the score or the compass", () => {
     for (const version of ENGINE_VERSIONS) {
       for (const input of [shot(), shot({ timeS: 18 }), press({ tempC: 99 })]) {
@@ -279,7 +358,9 @@ describe("every input a slider can reach", () => {
                       Math.abs(compass.extraction) <= 1 &&
                       Math.abs(compass.strength) <= 1 &&
                       !/NaN|Infinity|undefined|—/.test(JSON.stringify(result)) &&
-                      (advice.lever !== "none" || score === 100);
+                      (advice.lever !== "none" ||
+                        score === 100 ||
+                        perceivedTaste === "balanced");
                     if (!valid) problems.push({ input, result });
                   }
     expect(problems).toEqual([]);
