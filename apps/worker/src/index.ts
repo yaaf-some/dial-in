@@ -1,9 +1,13 @@
-import { Hono } from "hono";
+import { pruneShots } from "./db.ts";
+import { app } from "./routes.ts";
 
-const app = new Hono<{ Bindings: Env }>();
-app.get("/api/health", async (c) => {
-  await c.env.DIALIN_DB.prepare("SELECT 1").first();
-  return c.json({ ok: true });
-});
+export default {
+  fetch: app.fetch,
 
-export default app;
+  async scheduled(_controller, env) {
+    const deleted = await pruneShots(env.DIALIN_DB);
+    // The Cache API can only purge the location this runs in, so nothing is purged here.
+    // A pruned shot can stay visible elsewhere until the 300 s entry expires.
+    console.log(JSON.stringify({ event: "prune", deleted }));
+  },
+} satisfies ExportedHandler<Env>;

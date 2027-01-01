@@ -19,24 +19,28 @@ export type IsolateState = "cold" | "warm";
 
 export interface ServerSegment {
   name: string;
-  durMs: number;
+  /** Null when the server named the step without a duration. */
+  durMs: number | null;
   desc?: string;
 }
 
-/** One API request as the browser saw it. Built only from real headers and timings. */
+/**
+ * One API request as the browser saw it. Built only from real headers and timings, so
+ * anything the response or the browser did not supply is null and never a guess.
+ */
 export interface XRaySpan {
   id: string;
   timestamp: number;
   method: "GET" | "POST";
   path: string;
   status: number;
-  pop: string;
-  commitSha: string;
-  ring: Ring;
-  isolate: IsolateState;
-  cache: CacheStatus;
+  pop: string | null;
+  commitSha: string | null;
+  ring: Ring | null;
+  isolate: IsolateState | null;
+  cache: CacheStatus | null;
   timings: {
-    clientTtfbMs: number;
+    clientTtfbMs: number | null;
     serverSegments: ServerSegment[];
   };
   /** Every telemetry header exactly as received, for the raw view. */

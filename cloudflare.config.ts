@@ -26,7 +26,8 @@ export default defineConfig(({ mode, isPreview }) => {
         runWorkerFirst: ["/api/*"],
       },
       observability: { enabled: true, traces: { enabled: true } },
-      triggers: [triggers.scheduled({ schedule: "0 4 * * *" })],
+      // A preview cannot have a cron; deploying one with it fails.
+      triggers: isPreview ? [] : [triggers.scheduled({ schedule: "0 4 * * *" })],
       env: {
         DIALIN_DB: bindings.d1({ id: isDeployed ? d1Id : LOCAL_D1_ID }),
         DIALIN_CONFIG: bindings.kv({ id: isDeployed ? kvId : LOCAL_KV_ID }),

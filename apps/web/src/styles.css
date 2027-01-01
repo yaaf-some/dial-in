@@ -1,1 +1,61 @@
 @import "tailwindcss";
+@import "./fonts.css";
+@import "./styles/bench.css";
+@import "./styles/spreads.css";
+@import "./styles/xray.css";
+
+@theme {
+  --font-serif: "Young Serif", "Young Serif Fallback", serif;
+  --font-sans: "Jost", "Jost Fallback", sans-serif;
+  --font-mono: "DM Mono", "DM Mono Fallback", monospace;
+  --color-paper: #f6f3ec;
+  --color-ink: #1b1a18;
+  --color-clay: #c85a32;
+  /* Clay is 3.9:1 on paper. This shade is 5.9:1, for anything that has to be read. */
+  --color-clay-text: #a3431f;
+  --color-faint: #69645a;
+  --color-rule: #cfc8b8;
+  --color-hud: #0c1117;
+  --color-hud-rule: #26303b;
+  --color-hud-text: #d7dee6;
+  --color-hud-faint: #8b98a7;
+  --color-good: #38bdf8;
+  --color-warn: #f59e0b;
+  --color-bad: #ef4444;
+}
+
+@layer base {
+  html {
+    background: var(--color-paper);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    font-size: 17px;
+    line-height: 1.4;
+    -webkit-text-size-adjust: 100%;
+  }
+  h1,
+  h2 {
+    font-family: var(--font-serif);
+    font-weight: 400;
+    line-height: 1.1;
+  }
+  button,
+  label {
+    cursor: pointer;
+    touch-action: manipulation;
+  }
+  button:disabled {
+    cursor: default;
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-ink);
+    outline-offset: 3px;
+  }
+  small {
+    font-size: inherit;
+  }
+  ::selection {
+    background: var(--color-clay);
+    color: var(--color-paper);
+  }
+}
