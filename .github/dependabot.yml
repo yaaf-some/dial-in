@@ -1,0 +1,25 @@
+# The images in ci/install-tool.sh are not covered. Raise those pins by hand.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      npm:
+        patterns: ["*"]
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]
+  # Not "terraform": the lock file holds registry.opentofu.org checksums.
+  - package-ecosystem: opentofu
+    directory: /infra
+    schedule:
+      interval: weekly
+    groups:
+      opentofu:
+        patterns: ["*"]

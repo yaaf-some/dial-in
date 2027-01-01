@@ -1,0 +1,120 @@
+# The plan and the preview need CLOUDFLARE_API_TOKEN. GitHub gives no secrets to pull
+# requests from forks or from Dependabot, so there they are skipped.
+name: pr-check
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pr-check-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    uses: ./.github/workflows/checks.yml
+
+  # A secret cannot be read in a job's "if", so this job looks for it. Without it the jobs
+  # below show as skipped, never as passed.
+  token:
+    name: is there a Cloudflare token
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    permissions: {}
+    outputs:
+      present: ${{ steps.look.outputs.present }}
+    steps:
+      - id: look
+        run: |
+          if [ "$PRESENT" != true ]; then
+            echo "::warning::CLOUDFLARE_API_TOKEN is not available here. Not run: the tofu plan and the preview deploy"
+            echo "**Not run:** the tofu plan and the preview deploy. CLOUDFLARE_API_TOKEN is not available here." >> "$GITHUB_STEP_SUMMARY"
+          fi
+          echo "present=$PRESENT" >> "$GITHUB_OUTPUT"
+        env:
+          PRESENT: ${{ secrets.CLOUDFLARE_API_TOKEN != '' && github.event.pull_request.head.repo.full_name == github.repository }}
+
+  plan:
+    name: tofu plan
+    needs: token
+    if: needs.token.outputs.present == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: ci/install-tool.sh tofu
+      - run: node ci/cloudflare-env.mjs
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      - run: tofu -chdir=infra init -input=false -lockfile=readonly
+      # Without the lock: this only reads, and a run cancelled by a new push would leave the
+      # lock behind and block the next deploy.
+      - run: tofu -chdir=infra plan -input=false -no-color -lock=false 2>&1 | tee "$RUNNER_TEMP/plan.txt"
+        shell: bash
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      - if: ${{ !cancelled() }}
+        run: |
+          { echo "### tofu plan for ${HEAD_SHA::7}"; echo '```'; cat "$RUNNER_TEMP/plan.txt"; echo '```'; } |
+            node ci/comment.mjs plan
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+
+  preview:
+    name: preview deploy
+    needs: token
+    if: needs.token.outputs.present == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      pull-requests: write
+    env:
+      CF_SEND_TELEMETRY: "false"
+      PR: ${{ github.event.pull_request.number }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - run: npm ci --ignore-scripts
+      - run: ci/install-tool.sh tofu
+      - run: node ci/cloudflare-env.mjs
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      # The preview database exists only after the first deploy from main has applied infra/.
+      - run: |
+          tofu -chdir=infra init -input=false -lockfile=readonly
+          ci/export-ids.sh preview
+      # Cloudflare deletes the oldest preview once a Worker has 100, so none is cleaned up here.
+      - id: preview
+        run: |
+          export GIT_SHA=${HEAD_SHA::7}
+          npx --no-install cf d1 migrations apply "$DIALIN_PREVIEW_D1_ID"
+          npx --no-install cf previews deploy --preview-name "pr-$PR" | tee "$RUNNER_TEMP/preview.json"
+          echo "url=$(jq -er '.preview_urls[0]' "$RUNNER_TEMP/preview.json")" >> "$GITHUB_OUTPUT"
+        shell: bash
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+      - run: node ci/smoke.mjs "$URL" "${HEAD_SHA::7}" --no-cache
+        env:
+          URL: ${{ steps.preview.outputs.url }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+      - run: echo "**Preview of ${HEAD_SHA::7}:** $URL (smoke test passed)" | node ci/comment.mjs preview
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          URL: ${{ steps.preview.outputs.url }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}

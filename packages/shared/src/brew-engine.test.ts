@@ -68,6 +68,7 @@ describe("advice", () => {
     expect(result.advice).toEqual({
       lever: "grind",
       summary: "Grind a touch finer and aim for 29 s; the shot ran 6 s fast.",
+      aim: { field: "timeS", value: 29 },
     });
     expect(result.compass.extraction).toBeLessThan(0);
     expect(result.score).toBeLessThan(100);
@@ -91,10 +92,11 @@ describe("advice", () => {
     expect(result.compass.strength).toBeGreaterThan(0);
   });
 
-  it("blames the grind when too much came out too soon", () => {
-    const { advice } = v1(shot({ yieldG: 42, timeS: 24 }));
-    expect(advice.lever).toBe("grind");
-    expect(advice.summary).toContain("finer");
+  it("sets the yield before the grind when both are off", () => {
+    expect(v1(shot({ yieldG: 42, timeS: 24 })).advice).toMatchObject({
+      lever: "yield",
+      aim: { field: "yieldG", value: 32 },
+    });
   });
 
   it("stops a long shot earlier and reads it as thin", () => {
@@ -103,12 +105,13 @@ describe("advice", () => {
     expect(result.compass.strength).toBeLessThan(0);
   });
 
-  it("fixes the dose first when that also fixes the ratio", () => {
-    expect(v1(shot({ doseG: 18 })).advice.lever).toBe("dose");
-  });
-
-  it("does not add coffee to a shot that already runs slow", () => {
-    expect(v1(shot({ doseG: 13, timeS: 40 })).advice.summary).toMatch(/coarser/);
+  it("sets the dose before the yield and the grind", () => {
+    for (const input of [shot({ doseG: 18 }), shot({ doseG: 13, timeS: 40 })]) {
+      expect(v1(input).advice).toMatchObject({
+        lever: "dose",
+        aim: { field: "doseG", value: 15 },
+      });
+    }
   });
 
   it("moves the water temperature when only that is off", () => {
@@ -205,6 +208,16 @@ describe("v2 against v1", () => {
     expect(codes(input)).toEqual(["choking"]);
     expect(v2(input).advice.lever).toBe("grind");
     expect(v2(input).advice.summary).toContain("coarser");
+  });
+
+  it("empties an overfilled basket before touching the grind", () => {
+    const overfilled = shot({ doseG: 20, timeS: 80 });
+    expect(codes(overfilled)).toEqual(["choking"]);
+    expect(v2(overfilled).advice).toMatchObject({
+      lever: "dose",
+      aim: { field: "doseG", value: 15 },
+    });
+    expect(v2(shot({ doseG: 16, timeS: 80 })).advice.lever).toBe("grind");
   });
 
   it("leaves a slightly fast shot and every AeroPress without a flow diagnosis", () => {

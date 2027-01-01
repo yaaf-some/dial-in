@@ -95,27 +95,19 @@ function correct(
   let worst = dials.reduce((a, b) => (cost(b) > cost(a) ? b : a));
   if (cost(worst) === 0) return null;
 
-  const aimDose = mid(targets.doseG);
-  const doseFixesRatio = misses.ratio && !miss(yieldG / aimDose, targets.ratio);
-  if (misses.doseG && doseFixesRatio && misses.doseG * misses.timeS >= 0) {
-    // One change brings both back. More coffee also slows the flow, so this is only right
-    // when it does not push the time further out.
-    worst = "doseG";
-  } else if (espresso && (worst === "timeS" || worst === "ratio")) {
-    const product = misses.timeS * misses.ratio;
-    const flowIsFine = !miss(yieldG / timeS, flowWindow(doseG, targets));
-    // Too much too soon, or too little too late, is the grind. Both off the same way at
-    // a healthy flow means the shot was only stopped at the wrong moment.
-    if (product < 0) worst = "timeS";
-    if (product > 0 && flowIsFine) worst = "ratio";
-  }
+  // Dose sets the yield to aim for, and in espresso both set how long a grind takes.
+  // Correcting a later one first only means correcting it again.
+  // advice-convergence.test.ts measures this.
+  const inOrder: Dial[] = espresso ? ["doseG", "ratio", "timeS"] : ["doseG", "ratio"];
+  if (inOrder.includes(worst)) worst = inOrder.find((dial) => misses[dial]) ?? worst;
 
   const low = misses[worst] < 0;
   switch (worst) {
     case "doseG":
       return {
         lever: "dose",
-        summary: `${low ? "Raise" : "Lower"} the dose to about ${aimDose} g; ${doseG} g is too ${low ? "little" : "much"} for this ${espresso ? "basket" : "recipe"}.`,
+        summary: `${low ? "Raise" : "Lower"} the dose to about ${mid(targets.doseG)} g; ${doseG} g is too ${low ? "little" : "much"} for this ${espresso ? "basket" : "recipe"}.`,
+        aim: { field: "doseG", value: mid(targets.doseG) },
       };
     case "ratio": {
       const aim = round(doseG * mid(targets.ratio));
@@ -123,11 +115,12 @@ function correct(
         ? low
           ? "Let the shot run to"
           : "Stop the shot at"
-        : `${low ? "Raise" : "Cut"} the yield to`;
-      const taste = low ? "strong and under-extracted" : "thin and over-extracted";
+        : `${low ? "Raise" : "Cut"} the water to`;
+      const taste = low ? "strong" : "thin";
       return {
         lever: "yield",
         summary: `${action} about ${aim} g; a ratio of 1:${round(yieldG / doseG, 1)} tends to taste ${taste}.`,
+        aim: { field: "yieldG", value: aim },
       };
     }
     case "tempC": {
@@ -135,6 +128,7 @@ function correct(
       return {
         lever: "temperature",
         summary: `${low ? "Raise" : "Lower"} the water to about ${aim} °C; ${tempC} °C extracts too ${low ? "little" : "much"}.`,
+        aim: { field: "tempC", value: aim },
       };
     }
     case "timeS": {
@@ -144,12 +138,14 @@ function correct(
         return {
           lever: "time",
           summary: `Steep for about ${aim} s; this brew was ${gap} s too ${low ? "short" : "long"}.`,
+          aim: { field: "timeS", value: aim },
         };
       }
       const amount = gap > 8 ? "clearly" : "a touch";
       return {
         lever: "grind",
         summary: `Grind ${amount} ${low ? "finer" : "coarser"} and aim for ${aim} s; the shot ran ${gap} s ${low ? "fast" : "slow"}.`,
+        aim: { field: "timeS", value: aim },
       };
     }
   }
@@ -159,14 +155,19 @@ function correct(
 function refine(input: BrewInput, targets: Targets): Advice {
   const { method, doseG, yieldG, timeS, tempC, perceivedTaste: taste } = input;
   if (!taste || taste === "balanced") {
-    return { lever: "none", summary: "Every number is on target, so change nothing." };
+    return {
+      lever: "none",
+      summary: "Every number is on target, so change nothing.",
+      aim: null,
+    };
   }
   const shortest = Math.ceil(round(doseG * targets.ratio[0], 2));
   if (taste === "hollow") {
     if (yieldG - shortest >= 1) {
       return {
         lever: "yield",
-        summary: `Cut the yield to about ${shortest} g to fill out the hollow taste.`,
+        summary: `Cut the ${isEspresso(method) ? "yield" : "water"} to about ${shortest} g to fill out the hollow taste.`,
+        aim: { field: "yieldG", value: shortest },
       };
     }
     const moreDose = round(Math.min(targets.doseG[1], doseG + 0.5), 1);
@@ -174,10 +175,12 @@ function refine(input: BrewInput, targets: Targets): Advice {
       ? {
           lever: "dose",
           summary: `Raise the dose to ${moreDose} g at the same ratio to add body.`,
+          aim: { field: "doseG", value: moreDose },
         }
       : {
           lever: "prep",
           summary: `Keep ${doseG} g and spread the grounds more evenly; a hollow cup at these numbers points to uneven extraction.`,
+          aim: null,
         };
   }
 
@@ -192,10 +195,12 @@ function refine(input: BrewInput, targets: Targets): Advice {
       ? {
           lever: "grind",
           summary: `Grind a touch ${grind} and aim for ${aimTime} s; the numbers are in range but the cup is ${taste}.`,
+          aim: { field: "timeS", value: aimTime },
         }
       : {
           lever: "time",
           summary: `Steep for ${aimTime} s instead of ${timeS} s; the numbers are in range but the cup is ${taste}.`,
+          aim: { field: "timeS", value: aimTime },
         };
   }
   const aimTemp = step(tempC, targets.tempC, 2);
@@ -203,11 +208,13 @@ function refine(input: BrewInput, targets: Targets): Advice {
     return {
       lever: "temperature",
       summary: `${push ? "Raise" : "Lower"} the water to ${aimTemp} °C; the time is at its limit and the cup is still ${taste}.`,
+      aim: { field: "tempC", value: aimTemp },
     };
   }
   return {
     lever: "grind",
     summary: `Grind one small step ${grind} and hold ${yieldG} g; time and temperature are at their limits and the cup is still ${taste}.`,
+    aim: null,
   };
 }
 
@@ -218,7 +225,10 @@ function diagnoseFlow(
   if (!isEspresso(input.method)) return null;
   const flow = input.yieldG / input.timeS;
   const [slowest, fastest] = flowWindow(input.doseG, targets);
-  const aim = `${round(input.doseG * mid(targets.ratio))} g in ${round(mid(targets.timeS))} s`;
+  const aimYield = round(input.doseG * mid(targets.ratio));
+  const aimTime = round(mid(targets.timeS));
+  const aim = `${aimYield} g in ${aimTime} s`;
+  const aimFlow = { field: "flowRateGs", value: round(aimYield / aimTime, 2) } as const;
   const shown = `${flow.toFixed(2)} g/s`;
   if (flow > fastest * CHANNELING_MARGIN) {
     return {
@@ -231,10 +241,12 @@ function diagnoseFlow(
           ? {
               lever: "grind",
               summary: `Grind clearly finer and aim for ${aim}; at ${shown} the puck barely resisted.`,
+              aim: aimFlow,
             }
           : {
               lever: "prep",
               summary: `Keep the grind, break up clumps and tamp level, then aim for ${aim}; ${shown} suggests channeling.`,
+              aim: aimFlow,
             },
     };
   }
@@ -247,6 +259,7 @@ function diagnoseFlow(
       advice: {
         lever: "grind",
         summary: `Grind clearly coarser and aim for ${aim}; the shot crept out at ${shown}.`,
+        aim: aimFlow,
       },
     };
   }
@@ -293,7 +306,9 @@ export function evaluateBrew(input: BrewInput, version: EngineVersion): Evaluati
   const targets = { ...base, ...shift };
   const v2 = evaluateAgainst(input, "v2-canary", targets);
   const flow = diagnoseFlow(input, targets);
-  const advice = flow?.advice ?? v2.advice;
+  // Too much or too little coffee explains a bad flow better than the grind does.
+  const doseIsOff = miss(input.doseG, targets.doseG) !== 0;
+  const advice = flow && !doseIsOff ? flow.advice : v2.advice;
   const diagnostics = flow ? [flow.diagnostic] : [];
 
   const rows = [

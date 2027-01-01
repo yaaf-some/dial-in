@@ -14,9 +14,14 @@
     "format": "biome check --write .",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "check": "npm run lint && npm run types && npm run typecheck && npm run test"
+    "test:e2e": "playwright test",
+    "check": "npm run lint && npm run types && npm run typecheck && npm run test",
+    "test:ci": "node --test \"ci/*.test.mjs\""
   },
   "dependencies": {
+    "@fontsource-variable/jost": "6.0.2",
+    "@fontsource/dm-mono": "6.0.1",
+    "@fontsource/young-serif": "6.0.2",
     "@hono/zod-validator": "0.9.4",
     "hono": "5.0.8",
     "react": "19.3.1",

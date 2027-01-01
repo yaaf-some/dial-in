@@ -1,0 +1,119 @@
+# main goes live: check, apply infra/, migrate, deploy, test the live site, and put the
+# previous version back if that test fails.
+name: deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      drill_rollback:
+        description: "Rollback drill: fail the smoke test on purpose. The run ends red."
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+# One deploy at a time, never cut off half way.
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+jobs:
+  checks:
+    uses: ./.github/workflows/checks.yml
+
+  # A secret cannot be read in a job's "if", so this job looks for it. Without it the jobs
+  # below show as skipped, never as passed.
+  token:
+    name: is there a Cloudflare token
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    permissions: {}
+    outputs:
+      present: ${{ steps.look.outputs.present }}
+    steps:
+      - id: look
+        run: |
+          if [ "$PRESENT" != true ]; then
+            echo "::warning::CLOUDFLARE_API_TOKEN is not available here. Not run: the deploy"
+            echo "**Not run:** the deploy. CLOUDFLARE_API_TOKEN is not available here." >> "$GITHUB_STEP_SUMMARY"
+          fi
+          echo "present=$PRESENT" >> "$GITHUB_OUTPUT"
+        env:
+          PRESENT: ${{ secrets.CLOUDFLARE_API_TOKEN != '' }}
+
+  deploy:
+    needs: [checks, token]
+    if: github.ref == 'refs/heads/main' && needs.token.outputs.present == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      CF_SEND_TELEMETRY: "false"
+      SITE_URL: https://dialin.yaafsome.fyi
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - run: npm ci --ignore-scripts
+      - run: ci/install-tool.sh tofu
+
+      - run: node ci/cloudflare-env.mjs
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      - run: |
+          tofu -chdir=infra init -input=false -lockfile=readonly
+          ci/tofu-apply.sh
+          ci/export-ids.sh production
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+
+      # A drill stamps its build "drill". The smoke test still expects the real commit, so it
+      # fails for a true reason, and the rollback can be told apart from the version it
+      # replaces even when both were built from the same commit.
+      - run: |
+          echo "EXPECTED_SHA=${GITHUB_SHA::7}" >> "$GITHUB_ENV"
+          if [ "$DRILL" = true ]; then export GIT_SHA=drill; else export GIT_SHA=${GITHUB_SHA::7}; fi
+          npx --no-install cf build
+        env:
+          DRILL: ${{ inputs.drill_rollback }}
+
+      - id: previous
+        run: node ci/release.mjs record
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+
+      # Migrations run before the new code and are never rolled back. Each one must be
+      # additive, so that the version before it still works on the new schema.
+      - run: npx --no-install cf d1 migrations apply "$DIALIN_D1_ID"
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+
+      # --no-provision: a missing id fails instead of creating a second database.
+      # --force: cf refuses in CI to replace a Worker last changed through the API, which is
+      # how a rollback changes it. This pipeline is the only thing that deploys.
+      - id: deploy
+        run: npx --no-install cf deploy --prebuilt --no-provision --force --tag "${GITHUB_SHA::7}"
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+
+      # The first deploy also waits for the new hostname's DNS record and certificate.
+      - run: node ci/smoke.mjs "$SITE_URL" "$EXPECTED_SHA" | tee -a "$GITHUB_STEP_SUMMARY"
+        shell: bash
+        env:
+          SMOKE_DEADLINE_S: ${{ steps.previous.outputs.versions == '' && '900' || '120' }}
+
+      # Runs if the deploy or anything after it failed. The job stays red either way.
+      - name: roll back
+        if: ${{ !success() && steps.deploy.outcome && steps.deploy.outcome != 'skipped' }}
+        run: node ci/release.mjs rollback | tee -a "$GITHUB_STEP_SUMMARY"
+        shell: bash
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          PREVIOUS_VERSIONS: ${{ steps.previous.outputs.versions }}
+          PREVIOUS_COMMIT: ${{ steps.previous.outputs.commit }}

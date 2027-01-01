@@ -1,0 +1,139 @@
+// Checks a live deployment from outside: node ci/smoke.mjs <url> <7-char sha> [--no-cache]
+// Each check is retried until one shared deadline (SMOKE_DEADLINE_S, default 120), since a
+// new version takes time to reach every location. Nothing is written: POST /api/evaluate
+// only computes, and POST /api/shots is never called.
+import { pathToFileURL } from "node:url";
+
+const BREW = {
+  method: "espresso_58",
+  roast: "light",
+  doseG: 18,
+  yieldG: 36,
+  timeS: 27,
+  tempC: 93,
+};
+
+/** Reads a Server-Timing header. Throws if any entry is malformed. */
+export function parseServerTiming(header) {
+  const entry =
+    /\s*([\w!#$%&'*+.^`|~-]+)((?:\s*;\s*\w+=(?:"[^"]*"|[^",;\s]+))*)\s*(?:,|$)/y;
+  const metrics = [];
+  while (entry.lastIndex < header.length) {
+    const at = entry.lastIndex;
+    const match = entry.exec(header);
+    const duration = Number(match?.[2].match(/;\s*dur=([^;\s]+)/)?.[1]);
+    if (!match || !Number.isFinite(duration)) {
+      throw new Error(`cannot parse "${header.slice(at)}"`);
+    }
+    metrics.push(`${match[1]}=${duration}ms`);
+  }
+  if (metrics.length === 0) throw new Error("empty header");
+  return metrics;
+}
+
+const must = (ok, observed) => {
+  if (!ok) throw new Error(observed);
+  return observed;
+};
+
+export function checks(url, sha, { cache = true } = {}) {
+  const get = (path, init) =>
+    fetch(new URL(path, url), { signal: AbortSignal.timeout(10_000), ...init });
+
+  const evaluate = async (ring) => {
+    const response = await get("/api/evaluate", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Cookie: `dialin_ring=${ring}` },
+      body: JSON.stringify(BREW),
+    });
+    const text = await response.text();
+    must(response.ok, `${ring}: HTTP ${response.status} ${text.slice(0, 200)}`);
+    return JSON.parse(text).evaluation?.engineVersion;
+  };
+
+  return {
+    "GET /api/health is ok and serves the expected commit": async () => {
+      const response = await get("/api/health");
+      const commit = response.headers.get("X-Dialin-Commit");
+      const { ok } = await response.json().catch(() => ({}));
+      return must(
+        response.status === 200 && ok === true && commit === sha,
+        `HTTP ${response.status}, ok=${ok}, X-Dialin-Commit=${commit}, expected ${sha}`,
+      );
+    },
+    "GET / is 200 with HTML": async () => {
+      const response = await get("/");
+      const type = response.headers.get("Content-Type");
+      const isHtml = /^\s*<!doctype html/i.test(await response.text());
+      return must(
+        response.status === 200 && /^text\/html/.test(type) && isHtml,
+        `HTTP ${response.status}, ${type}, starts with a doctype: ${isHtml}`,
+      );
+    },
+    "Server-Timing is present and parses": async () => {
+      const header = (await get("/api/health")).headers.get("Server-Timing");
+      must(header !== null, "no Server-Timing header");
+      return parseServerTiming(header).join(", ");
+    },
+    // The cache is per location and a *.workers.dev address has none, hence --no-cache.
+    ...(cache && {
+      "GET /api/shots reaches an edge cache HIT": async () => {
+        const seen = [];
+        while (seen.length < 6 && seen.at(-1) !== "HIT") {
+          const response = await get("/api/shots");
+          await response.arrayBuffer();
+          const status = response.headers.get("X-Dialin-Cache");
+          seen.push(response.ok ? status : `HTTP ${response.status}`);
+        }
+        return must(seen.at(-1) === "HIT", seen.join(" > "));
+      },
+    }),
+    "the stable and canary rings run different engines": async () => {
+      const stable = await evaluate("stable");
+      const canary = await evaluate("canary");
+      return must(
+        stable && canary && stable !== canary,
+        `stable=${stable}, canary=${canary}`,
+      );
+    },
+  };
+}
+
+/** Runs every check, even after one fails. Resolves to true if all of them passed. */
+export async function smoke(
+  url,
+  sha,
+  { deadlineMs = 120_000, intervalMs = 3_000, log = console.log, ...options } = {},
+) {
+  const deadline = Date.now() + deadlineMs;
+  let allPassed = true;
+  for (const [name, check] of Object.entries(checks(url, sha, options))) {
+    for (let attempt = 1; ; attempt++) {
+      try {
+        log(`PASS  ${name}: ${await check()} (attempt ${attempt})`);
+        break;
+      } catch (error) {
+        if (Date.now() + intervalMs > deadline) {
+          const cause = error.cause ? ` (${error.cause.message})` : "";
+          log(`FAIL  ${name}: ${error.message}${cause} (attempt ${attempt})`);
+          allPassed = false;
+          break;
+        }
+        await new Promise((resolve) => setTimeout(resolve, intervalMs));
+      }
+    }
+  }
+  return allPassed;
+}
+
+if (import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const [url, sha, flag] = process.argv.slice(2);
+  if (!url || !sha) {
+    console.error("usage: node ci/smoke.mjs <url> <sha> [--no-cache]");
+    process.exit(2);
+  }
+  const deadlineMs = Number(process.env.SMOKE_DEADLINE_S || 120) * 1000;
+  const cache = flag !== "--no-cache";
+  if (!cache) console.log("SKIP  edge cache: this address has no Cache API");
+  process.exitCode = (await smoke(url, sha, { deadlineMs, cache })) ? 0 : 1;
+}

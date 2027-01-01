@@ -117,6 +117,16 @@ export const evaluationSchema = z.object({
   advice: z.object({
     lever: z.enum(["none", "grind", "yield", "dose", "time", "temperature", "prep"]),
     summary: z.string(),
+    /**
+     * The number the summary tells you to hit. Flow is used when the summary names a yield
+     * and a time together. Null when there is nothing to change or no number to aim for.
+     */
+    aim: z
+      .object({
+        field: z.enum(["doseG", "yieldG", "timeS", "tempC", "flowRateGs"]),
+        value: z.number(),
+      })
+      .nullable(),
   }),
   /** v2 only. Empty for v1. */
   diagnostics: z.array(
@@ -141,6 +151,17 @@ export const evaluateResponseSchema = z.object({ evaluation: evaluationSchema })
 export const logShotResponseSchema = z.object({
   shot: shotSchema,
   evaluation: evaluationSchema,
+});
+export const healthResponseSchema = z.object({
+  ok: z.boolean(),
+  commit: z.string(),
+  pop: z.string(),
+  isolate: z.enum(["cold", "warm"]),
+});
+export const configResponseSchema = z.object({
+  writesEnabled: z.boolean(),
+  bannerNotice: z.string().nullable(),
+  canaryDefaultPct: z.number().int().min(0).max(100),
 });
 export const errorResponseSchema = z.object({
   error: z.object({ code: z.string(), message: z.string() }),
