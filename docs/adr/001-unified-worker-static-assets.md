@@ -27,5 +27,5 @@ One Worker, described in [`cloudflare.config.ts`](../../cloudflare.config.ts). C
 ## Evidence
 
 - [`tests/e2e/bench.spec.ts`](../../tests/e2e/bench.spec.ts) runs the built page and the API from one local Worker.
-- [`ci/smoke.mjs`](../../ci/smoke.mjs) checks `/` and `/api/*` on one hostname after every deploy.
-- Not proven yet: behaviour on the live hostname. Nothing has been deployed.
+- [`ci/smoke.mjs`](../../ci/smoke.mjs) checks `/` and `/api/*` on one hostname after every deploy. The pipeline uses the `workers.dev` address ([ADR 002](002-opentofu-vs-cf-cli-ownership.md)).
+- On 2027-01-01 the same script, run from another machine, passed every check on https://dialin.yaafsome.fyi, including a cache hit.
