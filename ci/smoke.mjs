@@ -125,6 +125,18 @@ export function checks(url, sha, { cache = true } = {}) {
         `HTTP ${response.status} ${text.slice(0, 200)}`,
       );
     },
+    // Every one of them has to answer, so that a fault on half the requests cannot slip
+    // through on a lucky retry. These also run where there is no cache to check.
+    "GET /api/recipes and /api/shots answer 200 five times in a row": async () => {
+      for (const path of ["/api/recipes", "/api/shots"]) {
+        for (let n = 1; n <= 5; n++) {
+          const response = await get(path);
+          await response.arrayBuffer();
+          must(response.ok, `${path} read ${n}: HTTP ${response.status}`);
+        }
+      }
+      return "10 of 10";
+    },
     "the stable and canary rings run different engines": async () => {
       const stable = await evaluate("stable");
       const canary = await evaluate("canary");

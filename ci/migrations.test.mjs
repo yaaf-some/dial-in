@@ -4,7 +4,8 @@ import { test } from "node:test";
 
 // A deploy migrates the database before it ships the code, and a rollback restores only the
 // code. So no migration may take away something the previous version still reads or writes.
-const DESTRUCTIVE = /\b(DROP\s+(TABLE|VIEW|TRIGGER)|RENAME|DELETE\s+FROM|ALTER\s+TABLE\s+\S+\s+DROP)\b/i;
+const DESTRUCTIVE =
+  /\b(DROP\s+(TABLE|VIEW|TRIGGER)|RENAME|DELETE\s+FROM|ALTER\s+TABLE\s+\S+\s+DROP)\b/i;
 
 /** Comments and string literals, which may say "drop" without doing it. */
 const PROSE = /--[^\n]*|\/\*[\s\S]*?\*\/|'(?:[^']|'')*'/g;
