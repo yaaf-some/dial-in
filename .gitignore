@@ -1,0 +1,16 @@
+node_modules/
+dist/
+.cloudflare/
+.wrangler/
+.env
+.env.*
+!.env.example
+.dev.vars*
+*.tsbuildinfo
+test-results/
+playwright-report/
+infra/.terraform/
+infra/*.tfstate*
+infra/*.tfplan
+infra/*.auto.tfvars
+.DS_Store
