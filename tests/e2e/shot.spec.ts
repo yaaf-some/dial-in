@@ -8,11 +8,11 @@ test("a measured shot replays beside the model", async ({ page }) => {
 
   const shot = page.getByRole("region", { name: "Measured shots" });
   const measured = shot.getByTestId("flow-measured");
-  await expect(shot.getByRole("radio", { name: "9 bar" })).toBeChecked();
+  await expect(shot.getByRole("radio", { name: "9 bar", exact: true })).toBeChecked();
   await expect(measured).toHaveText(/^\d\.\d\d$/);
   const nine = await measured.textContent();
 
-  await shot.getByRole("radio", { name: "1 bar" }).check();
+  await shot.getByRole("radio", { name: "1 bar", exact: true }).check();
   await expect(measured).not.toHaveText(nine ?? "");
 
   const time = shot.getByRole("slider", { name: "Time in the shot" });
