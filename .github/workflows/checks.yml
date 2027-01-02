@@ -27,6 +27,7 @@ jobs:
       - run: npm ci --ignore-scripts
       - run: npm run check
       - run: npm run test:ci
+      - run: node --test .github/agent-coordination/*.test.cjs
       - run: npx --no-install cf build
       - run: npx --no-install cf deploy --prebuilt --dry-run
 
