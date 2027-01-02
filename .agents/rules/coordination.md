@@ -1,4 +1,5 @@
 ---
+
 trigger: always_on
 description: GitHub-native coordination for Google Antigravity sessions
 ---
