@@ -4,6 +4,8 @@ name: pr-check
 
 on:
   pull_request:
+    branches: [main]
+    types: [opened, edited, synchronize, reopened, ready_for_review]
 
 permissions:
   contents: read
@@ -118,3 +120,60 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
           URL: ${{ steps.preview.outputs.url }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+
+  # Same verified auto-merge contract as Faultline. No PR code runs with this
+  # token: the gate is loaded from trusted main, not the proposed branch.
+  merge:
+    needs: [checks, token, plan, preview]
+    if: >-
+      always() && !cancelled() &&
+      !github.event.pull_request.draft &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      needs.checks.result == 'success' && needs.token.result == 'success' &&
+      ((needs.token.outputs.present == 'true' &&
+      needs.plan.result == 'success' && needs.preview.result == 'success') ||
+      (needs.token.outputs.present == 'false' &&
+      needs.plan.result == 'skipped' && needs.preview.result == 'skipped'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    concurrency:
+      group: agent-coordination-v1
+      cancel-in-progress: false
+      queue: max
+    permissions:
+      contents: write
+      issues: read
+      pull-requests: write
+      actions: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+      - uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        with:
+          script: |
+            const path = process.env.GITHUB_WORKSPACE + '/.github/agent-coordination/referee.cjs';
+            // Exact bootstrap exception for this installation only.
+            const pr = context.payload.pull_request;
+            if (!require('node:fs').existsSync(path) && pr.head.ref === 'chore/setup-agent-coordination' && pr.user.login === 'yaafsome-warband') return;
+            const {run} = require(path);
+            await run({github, context, core, mode: 'gate', prNumber: pr.number});
+      - run: >-
+          gh api -X PUT "repos/$REPO/pulls/$PR/merge" -f merge_method=squash
+          -f sha="$HEAD_SHA" -f commit_title="$TITLE (#$PR)"
+        env:
+          PR: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          TITLE: ${{ github.event.pull_request.title }}
+      # Token-created main updates do not automatically trigger push workflows.
+      - run: gh workflow run deploy.yml --repo "$REPO" --ref main
+      - run: gh workflow run agent-coord.yml --repo "$REPO" --ref main -f merged_pr="$PR"
+        env:
+          PR: ${{ github.event.pull_request.number }}
+      - run: gh workflow run agent-branch-cleanup.yml --repo "$REPO" --ref main -f merged_pr="$PR"
+        env:
+          PR: ${{ github.event.pull_request.number }}
